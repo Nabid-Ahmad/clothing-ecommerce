@@ -11,6 +11,7 @@ return [
 
     'media' => [
         'disk' => env('MEDIA_DISK', 'public'),
+        'persist_in_database' => (bool) env('MEDIA_PERSIST_IN_DB', true),
         'max_upload_kb' => (int) env('MEDIA_MAX_UPLOAD_KB', 2048),
         'allowed_mimes' => ['image/jpeg', 'image/png', 'image/webp', 'image/avif'],
         'webp_quality' => (int) env('MEDIA_WEBP_QUALITY', 82),

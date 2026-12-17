@@ -12,6 +12,8 @@ use Throwable;
 
 class ImageUploadService
 {
+    public function __construct(private readonly ?DatabaseMediaStore $databaseMedia = null) {}
+
     /**
      * Securely validate, sanitize (re-encode to WebP to strip EXIF/payloads), and store an uploaded image.
      *
@@ -37,8 +39,9 @@ class ImageUploadService
             $width = $image->width();
             $height = $image->height();
 
-            $encoded = $image->encodeUsingFileExtension('webp', quality: $quality);
-            Storage::disk($diskName)->put($primaryPath, (string) $encoded);
+            $encodedBinary = (string) $image->encodeUsingFileExtension('webp', quality: $quality);
+            Storage::disk($diskName)->put($primaryPath, $encodedBinary);
+            $this->mediaStore()->put($primaryPath, $encodedBinary, 'image/webp', $diskName);
 
             $variants = [];
             /** @var array<string, array{0: int, 1: int}> $configuredSizes */
@@ -54,10 +57,9 @@ class ImageUploadService
                     ->scaleDown(width: $targetWidth, height: $targetHeight);
 
                 $variantPath = "{$cleanDir}/{$baseName}_{$variantKey}.webp";
-                Storage::disk($diskName)->put(
-                    $variantPath,
-                    (string) $variantImage->encodeUsingFileExtension('webp', quality: $quality),
-                );
+                $variantBinary = (string) $variantImage->encodeUsingFileExtension('webp', quality: $quality);
+                Storage::disk($diskName)->put($variantPath, $variantBinary);
+                $this->mediaStore()->put($variantPath, $variantBinary, 'image/webp', $diskName);
 
                 $variants[$variantKey] = $variantPath;
             }
@@ -89,7 +91,13 @@ class ImageUploadService
 
         if ($paths !== []) {
             Storage::disk($diskName)->delete($paths);
+            $this->mediaStore()->delete($paths, $diskName);
         }
+    }
+
+    private function mediaStore(): DatabaseMediaStore
+    {
+        return $this->databaseMedia ?? app(DatabaseMediaStore::class);
     }
 
     private function validateFile(UploadedFile $file): void

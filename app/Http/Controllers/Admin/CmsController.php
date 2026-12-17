@@ -9,6 +9,7 @@ use App\Http\Requests\Admin\CmsHeaderRequest;
 use App\Http\Requests\Admin\CmsHomepageRequest;
 use App\Services\ActivityLogger;
 use App\Services\CmsService;
+use App\Services\Media\DatabaseMediaStore;
 use App\Services\SettingsService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Storage;
@@ -22,6 +23,7 @@ class CmsController extends Controller
         private readonly CmsService $cms,
         private readonly SettingsService $settings,
         private readonly ActivityLogger $activityLogger,
+        private readonly DatabaseMediaStore $databaseMedia,
     ) {}
 
     public function header(): View
@@ -42,6 +44,7 @@ class CmsController extends Controller
 
         if ($request->boolean('remove_logo') && is_string($currentLogo) && $currentLogo !== '') {
             Storage::disk($disk)->delete($currentLogo);
+            $this->databaseMedia->delete($currentLogo, $disk);
             $this->cms->saveSetting('header_logo_path', '', SettingType::String);
             $currentLogo = null;
         }
@@ -49,15 +52,17 @@ class CmsController extends Controller
         if ($request->hasFile('header_logo')) {
             if (is_string($currentLogo) && $currentLogo !== '') {
                 Storage::disk($disk)->delete($currentLogo);
+                $this->databaseMedia->delete($currentLogo, $disk);
             }
 
             $file = $request->file('header_logo');
             $path = 'cms/logo-'.Str::random(10).'.webp';
-            $encoded = Image::decodePath($file->getRealPath())
+            $encodedBinary = (string) Image::decodePath($file->getRealPath())
                 ->scaleDown(width: 400, height: 120)
                 ->encodeUsingFileExtension('webp', quality: 90);
 
-            Storage::disk($disk)->put($path, (string) $encoded);
+            Storage::disk($disk)->put($path, $encodedBinary);
+            $this->databaseMedia->put($path, $encodedBinary, 'image/webp', $disk);
             $this->cms->saveSetting('header_logo_path', $path, SettingType::String);
         }
 
