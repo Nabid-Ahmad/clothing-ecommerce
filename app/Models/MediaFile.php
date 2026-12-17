@@ -16,3 +16,4 @@ class MediaFile extends Model
         'contents',
     ];
 }
+
