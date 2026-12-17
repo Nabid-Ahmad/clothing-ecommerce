@@ -38,7 +38,7 @@ else
     echo "Skipping AdminUserSeeder: DEFAULT_ADMIN_PASSWORD is not set."
 fi
 
-# Optionally seed demo catalog & real WebP photography once when catalog is empty
+# Optionally seed demo catalog when empty, and always restore demo WebP media on fresh ephemeral containers
 if [ "${SEED_DEMO_DATA:-false}" = "true" ]; then
     if php -r '
         require "vendor/autoload.php";
@@ -46,8 +46,12 @@ if [ "${SEED_DEMO_DATA:-false}" = "true" ]; then
         $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
         exit(App\Models\Product::query()->count() === 0 ? 0 : 1);
     '; then
-        echo "Catalog is empty and SEED_DEMO_DATA=true — seeding demo catalog and media..."
+        echo "Catalog is empty and SEED_DEMO_DATA=true — seeding demo catalog..."
         php artisan db:seed --class=DemoCatalogSeeder --force --no-interaction
+    fi
+
+    if [ ! -d "storage/app/public/products" ] || [ -z "$(ls -A storage/app/public/products 2>/dev/null)" ]; then
+        echo "Demo media missing on ephemeral storage — restoring WebP product & category images..."
         php artisan db:seed --class=DemoMediaSeeder --force --no-interaction || true
     fi
 fi
