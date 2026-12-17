@@ -38,8 +38,9 @@ else
     echo "Skipping AdminUserSeeder: DEFAULT_ADMIN_PASSWORD is not set."
 fi
 
-# Optionally seed demo catalog when empty, and always restore demo WebP media on fresh ephemeral containers
+# Optionally seed demo catalog when empty, and restore demo WebP media on fresh ephemeral local storage
 if [ "${SEED_DEMO_DATA:-false}" = "true" ]; then
+    SEEDED_FRESH="false"
     if php -r '
         require "vendor/autoload.php";
         $app = require "bootstrap/app.php";
@@ -48,10 +49,16 @@ if [ "${SEED_DEMO_DATA:-false}" = "true" ]; then
     '; then
         echo "Catalog is empty and SEED_DEMO_DATA=true — seeding demo catalog..."
         php artisan db:seed --class=DemoCatalogSeeder --force --no-interaction
+        SEEDED_FRESH="true"
     fi
 
-    if [ ! -d "storage/app/public/products" ] || [ -z "$(ls -A storage/app/public/products 2>/dev/null)" ]; then
-        echo "Demo media missing on ephemeral storage — restoring WebP product & category images..."
+    if [ "${MEDIA_DISK:-public}" = "public" ]; then
+        if [ ! -d "storage/app/public/products" ] || [ -z "$(ls -A storage/app/public/products 2>/dev/null)" ]; then
+            echo "Demo media missing on ephemeral storage — restoring WebP product & category images..."
+            php artisan db:seed --class=DemoMediaSeeder --force --no-interaction || true
+        fi
+    elif [ "${SEEDED_FRESH}" = "true" ]; then
+        echo "Uploading initial demo WebP media to ${MEDIA_DISK} cloud storage..."
         php artisan db:seed --class=DemoMediaSeeder --force --no-interaction || true
     fi
 fi

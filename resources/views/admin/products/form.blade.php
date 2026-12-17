@@ -271,7 +271,7 @@
 
             {{-- TAB 2: Product Images --}}
             <div x-show="tab === 'images'" x-cloak class="space-y-6">
-                <x-admin.card title="Upload Product Images" description="Uploaded images are automatically validated, stripped of EXIF, compressed to WebP, and resized into thumb, card, and detail variants.">
+                <x-admin.card title="Upload Product Images" description="Max 2 MB per image (larger images are automatically compressed before upload). Converted to optimized WebP variants.">
                     <input
                         type="file"
                         name="images[]"

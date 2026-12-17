@@ -122,6 +122,7 @@
                                     type="file"
                                     name="header_logo"
                                     accept="image/png,image/jpeg,image/webp"
+                                    data-custom-compress="true"
                                     @change="handleLogoChange($event)"
                                     class="block w-full text-xs text-zinc-600 file:mr-3 file:rounded-lg file:border-0 file:bg-zinc-900 file:px-3 file:py-1.5 file:text-xs font-medium file:font-semibold file:text-white hover:file:bg-zinc-700 dark:text-zinc-300 dark:file:bg-white dark:file:text-zinc-950"
                                 >

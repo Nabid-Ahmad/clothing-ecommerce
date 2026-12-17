@@ -16,9 +16,11 @@ class CmsHeaderRequest extends FormRequest
      */
     public function rules(): array
     {
+        $maxKb = (int) config('ecommerce.media.max_upload_kb', 2048);
+
         return [
             'site_name' => ['required', 'string', 'max:120'],
-            'header_logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+            'header_logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', "max:{$maxKb}"],
             'remove_logo' => ['nullable', 'boolean'],
             'announcement_enabled' => ['nullable', 'boolean'],
             'announcement_items' => ['nullable', 'array', 'max:10'],

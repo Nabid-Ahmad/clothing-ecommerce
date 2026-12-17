@@ -60,7 +60,7 @@
                 >
             </label>
             <p class="mt-3 text-xs text-zinc-500">
-                Recommended size: <strong class="text-zinc-700 dark:text-zinc-200">1920 × 520 px</strong> (JPG, PNG or WebP).
+                Recommended size: <strong class="text-zinc-700 dark:text-zinc-200">1920 × 520 px</strong> (JPG, PNG or WebP · Max 2 MB, larger images are auto-compressed).
                 Use the same size for every slide so the slider doesn't jump.
                 @if ($banner->exists)
                     Choose a new image only if you want to replace the current one.
