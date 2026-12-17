@@ -16,396 +16,398 @@
         ->take(3)
         ->values();
 
-    $heroSlides = $heroProducts->map(function ($p, $idx) {
-        $headlines = [
-            'SHOP NEW SEASON APPAREL',
-            'MINIMAL ESSENTIALS & FITS',
-            'CRAFTED FOR EVERYDAY WEAR',
-        ];
-        $subtitles = [
-            'Breathable linens, tailored panjabis, modern shirts, and everyday staples crafted for Bangladesh.',
-            'Clean silhouettes, natural cotton weaves, and effortless comfort delivered nationwide.',
-            'Discover curated pieces with honest BDT pricing and doorstep Cash on Delivery.',
-        ];
+    $heroThemes = [
+        ['lead' => 'Premium Fashion', 'highlight' => 'for a Modern Lifestyle', 'accent' => '#34D399', 'glow' => '22,163,107'],
+        ['lead' => 'Everyday Essentials', 'highlight' => 'in the Perfect Fit', 'accent' => '#FBBF24', 'glow' => '217,119,6'],
+        ['lead' => 'Crafted for Comfort', 'highlight' => 'and Made to Last', 'accent' => '#22D3EE', 'glow' => '8,145,178'],
+    ];
+
+    $heroSlides = $heroProducts->map(function ($p, $idx) use ($heroThemes) {
+        $theme = $heroThemes[$idx % count($heroThemes)];
 
         return [
-            'title' => $headlines[$idx] ?? 'SHOP NEW SEASON APPAREL',
-            'subtitle' => $subtitles[$idx] ?? 'Curated minimal apparel delivered across Bangladesh.',
+            'lead' => $theme['lead'],
+            'highlight' => $theme['highlight'],
+            'accent' => $theme['accent'],
+            'glow' => $theme['glow'],
             'product_name' => $p->name,
             'product_url' => route('product.show', $p->slug),
-            'price' => \App\Support\Money::catalog($p->priceSummary()['price']),
-            'regular_price' => $p->priceSummary()['compare_at'] !== null ? \App\Support\Money::catalog($p->priceSummary()['compare_at']) : null,
-            'badge' => $p->discountPercentage() > 0 ? '-'.$p->discountPercentage().'%' : 'NEW',
             'image' => $p->images->first()?->url('detail'),
         ];
     })->all();
 
     if ($heroSlides === []) {
         $heroSlides = [[
-            'title' => 'SHOP NEW SEASON APPAREL',
-            'subtitle' => 'Breathable linens, tailored panjabis, modern shirts, and everyday staples crafted for Bangladesh.',
+            'lead' => $heroThemes[0]['lead'],
+            'highlight' => $heroThemes[0]['highlight'],
+            'accent' => $heroThemes[0]['accent'],
+            'glow' => $heroThemes[0]['glow'],
             'product_name' => 'Studio Collection',
             'product_url' => route('shop.index'),
-            'price' => null,
-            'regular_price' => null,
-            'badge' => 'NEW',
             'image' => null,
         ]];
     }
 
-    $womenCategory = $featuredCategories->firstWhere('slug', 'women') ?? $featuredCategories->get(1);
-    $menCategory = $featuredCategories->firstWhere('slug', 'men') ?? $featuredCategories->get(0);
-    $deliveryVisual = $editorialGallery->get(2)?->images->first()?->url('card') ?? $editorialGallery->first()?->images->first()?->url('card');
-    $newsletterVisual = $editorialGallery->get(4)?->images->first()?->url('card') ?? $editorialGallery->first()?->images->first()?->url('card');
-    $basicsVisual = $newArrivals->get(0)?->images->first()?->url('card');
-    $dealsVisual = $seasonalProducts->get(0)?->images->first()?->url('card');
+    $heroSlideCount = $heroBanners->isNotEmpty() ? $heroBanners->count() : count($heroSlides);
+    $mediaDisk = Storage::disk(config('ecommerce.media.disk', 'public'));
+    $promoCollage = $editorialGallery->take(4)->map(fn ($p) => $p->images->first()?->url('card'))->filter()->values();
+    $exploreProducts = $newArrivals->merge($recommendedProducts)->merge($bestSellers)->unique('id')->take(10)->values();
 @endphp
 
 @section('content')
-    <div class="mx-auto max-w-[1280px] space-y-10 px-4 py-6 sm:px-6 lg:space-y-12 lg:px-8">
+    {{-- 1. Hero Banner Slider (full-width edge-to-edge) --}}
+    <section
+        x-data="{
+            slide: 0,
+            paused: false,
+            slides: @js($heroBanners->isEmpty() ? $heroSlides : []),
+            total: {{ $heroSlideCount }},
+            init() {
+                if (this.total > 1) {
+                    setInterval(() => { if (!this.paused) this.next(); }, 6000);
+                }
+            },
+            next() { this.slide = (this.slide + 1) % this.total; },
+            prev() { this.slide = (this.slide - 1 + this.total) % this.total; }
+        }"
+        @mouseenter="paused = true"
+        @mouseleave="paused = false"
+        class="group/hero relative isolate w-full overflow-hidden {{ $heroBanners->isNotEmpty() ? 'bg-slate-100' : 'bg-night' }}"
+        aria-roledescription="carousel"
+    >
+            <div class="grid">
+            @if ($heroBanners->isNotEmpty())
+                {{-- Admin-managed banner slides: full image, never cropped --}}
+                @foreach ($heroBanners as $banner)
+                    <div
+                        class="col-start-1 row-start-1 transition-opacity duration-700 ease-in-out {{ $loop->first ? 'opacity-100' : 'invisible opacity-0' }}"
+                        :class="slide === {{ $loop->index }} ? 'opacity-100 visible' : 'opacity-0 invisible'"
+                        :aria-hidden="slide !== {{ $loop->index }}"
+                    >
+                        <x-storefront.banner-image :banner="$banner" :priority="$loop->first" :show-about="(bool) ($cmsHomepage['hero_show_about_btn'] ?? true)" :about-label="$cmsHomepage['hero_about_btn_label'] ?? 'About Us'" />
+                    </div>
+                @endforeach
+            @else
+            {{-- Automatic product slides (shown until an admin adds hero banners) --}}
+            <template x-for="(item, index) in slides" :key="index">
+                <div
+                    class="relative col-start-1 row-start-1 transition-opacity duration-700 ease-in-out"
+                    :class="slide === index ? 'opacity-100 visible' : 'opacity-0 invisible'"
+                    :aria-hidden="slide !== index"
+                    :style="`--hero-accent: ${item.accent}; --hero-glow: ${item.glow};`"
+                >
+                    {{-- Atmospheric background --}}
+                    <div aria-hidden="true" class="absolute inset-0 bg-[radial-gradient(ellipse_at_75%_45%,rgba(var(--hero-glow),0.55),transparent_55%),radial-gradient(ellipse_at_10%_0%,rgba(255,255,255,0.12),transparent_40%),linear-gradient(135deg,#040D0C_0%,#0B1F18_45%,#040D0C_100%)]"></div>
+                    <div aria-hidden="true" class="absolute -left-10 top-0 h-full w-1/2 bg-[linear-gradient(115deg,rgba(255,255,255,0.10),transparent_45%)]"></div>
+                    <div aria-hidden="true" class="absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-black/60 to-transparent"></div>
 
-        {{-- 1. Light Minimal Studio Hero Slider --}}
-        <section
-            x-data="{
-                slide: 0,
-                paused: false,
-                slides: @js($heroSlides),
-                init() {
-                    if (this.slides.length > 1) {
-                        setInterval(() => { if (!this.paused) this.next(); }, 6000);
-                    }
-                },
-                next() { this.slide = (this.slide + 1) % this.slides.length; },
-                prev() { this.slide = (this.slide - 1 + this.slides.length) % this.slides.length; }
-            }"
-            @mouseenter="paused = true"
-            @mouseleave="paused = false"
-            class="relative overflow-hidden rounded-2xl bg-[#F5F6F8] px-6 py-10 sm:px-10 lg:px-14 lg:py-12"
-        >
-            {{-- Left / Right Minimal Slider Arrows --}}
-            @if (count($heroSlides) > 1)
-                <button type="button" @click="prev()" aria-label="Previous slide" class="absolute left-3 top-1/2 z-20 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-zinc-700 shadow-xs transition hover:bg-white sm:flex">
-                    <i data-lucide="chevron-left" class="h-4 w-4"></i>
+                    <div class="relative grid min-h-[440px] grid-cols-1 items-center gap-6 px-6 py-10 sm:px-12 lg:min-h-[400px] lg:grid-cols-12 lg:px-20 lg:py-8">
+                        {{-- Copy --}}
+                        <div class="order-2 text-center lg:order-1 lg:col-span-7 lg:text-left">
+                            <h1 class="text-3xl font-semibold leading-[1.12] tracking-tight text-white sm:text-4xl lg:text-[52px]">
+                                <span x-text="item.lead"></span>
+                                <span class="block font-extrabold" :style="`color: ${item.accent}`" x-text="item.highlight"></span>
+                            </h1>
+
+                            <div class="mt-8 flex flex-wrap items-center justify-center gap-3 lg:justify-start">
+                                @if ($cmsHomepage['hero_show_about_btn'] ?? true)
+                                    <a href="{{ route('pages.about') }}" class="inline-flex items-center gap-2 rounded-full border border-white/40 bg-white/15 px-6 py-3 text-sm font-bold text-white shadow-lg backdrop-blur-sm transition hover:bg-white hover:text-night">
+                                        {{ $cmsHomepage['hero_about_btn_label'] ?? 'About Us' }}
+                                    </a>
+                                @endif
+                                <a :href="item.product_url" class="inline-flex items-center gap-2 rounded-full px-6 py-3 text-sm font-bold text-night shadow-lg transition hover:brightness-110" :style="`background-color: ${item.accent}`">
+                                    Shop Now
+                                    <i data-lucide="arrow-right" class="h-4 w-4"></i>
+                                </a>
+                            </div>
+                        </div>
+
+                        {{-- Product visual with glowing ring --}}
+                        <div class="relative order-1 flex justify-center lg:order-2 lg:col-span-5">
+                            <div aria-hidden="true" class="absolute left-1/2 top-1/2 aspect-square w-[260px] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 sm:w-[320px] lg:w-[360px]" :style="`border-color: ${item.accent}; box-shadow: 0 0 40px rgba(${item.glow},0.9), inset 0 0 40px rgba(${item.glow},0.6);`"></div>
+                            <div aria-hidden="true" class="absolute left-1/2 top-1/2 aspect-square w-[220px] -translate-x-1/2 -translate-y-1/2 rounded-full blur-3xl sm:w-[280px]" :style="`background: rgba(${item.glow},0.45)`"></div>
+
+                            <a :href="item.product_url" class="animate-soft-float relative block aspect-[4/5] w-[190px] overflow-hidden rounded-2xl shadow-2xl ring-1 ring-white/20 sm:w-[230px] lg:w-[260px]">
+                                <template x-if="item.image">
+                                    <img :src="item.image" :alt="item.product_name" :fetchpriority="index === 0 ? 'high' : 'low'" class="h-full w-full object-cover object-center">
+                                </template>
+                                <span class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent p-3 pt-8">
+                                    <span class="block truncate text-xs font-semibold text-white" x-text="item.product_name"></span>
+                                </span>
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </template>
+            @endif
+            </div>
+
+            @if ($heroSlideCount > 1)
+                <div class="absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2.5">
+                    <template x-for="(dot, i) in Array.from({ length: total })" :key="i">
+                        <button type="button" @click="slide = i" :aria-label="`Go to slide ${i + 1}`" :class="slide === i ? 'bg-white' : 'bg-white/35'" class="h-2.5 w-2.5 rounded-full transition"></button>
+                    </template>
+                </div>
+                <button type="button" @click="prev()" aria-label="Previous slide" class="absolute left-4 top-1/2 z-10 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-white opacity-0 backdrop-blur transition hover:bg-white/25 group-hover/hero:opacity-100 sm:flex">
+                    <i data-lucide="chevron-left" class="h-5 w-5"></i>
                 </button>
-                <button type="button" @click="next()" aria-label="Next slide" class="absolute right-3 top-1/2 z-20 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-zinc-700 shadow-xs transition hover:bg-white sm:flex">
-                    <i data-lucide="chevron-right" class="h-4 w-4"></i>
+                <button type="button" @click="next()" aria-label="Next slide" class="absolute right-4 top-1/2 z-10 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-white opacity-0 backdrop-blur transition hover:bg-white/25 group-hover/hero:opacity-100 sm:flex">
+                    <i data-lucide="chevron-right" class="h-5 w-5"></i>
                 </button>
             @endif
-
-            <div class="grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
-                {{-- Left Headline & Outlined CTA --}}
-                <div class="lg:col-span-5">
-                    <h1 class="text-3xl font-bold uppercase leading-[1.12] tracking-tight text-zinc-950 sm:text-4xl lg:text-[42px]" x-text="slides[slide].title"></h1>
-                    <p class="mt-4 max-w-md text-xs leading-relaxed text-zinc-500 sm:text-sm" x-text="slides[slide].subtitle"></p>
-                    <div class="mt-6 flex flex-wrap items-center gap-3">
-                        <a href="{{ route('shop.index') }}" class="inline-flex items-center rounded-md border border-zinc-900 bg-transparent px-5 py-2 text-xs font-semibold text-zinc-950 transition hover:bg-zinc-950 hover:text-white">
-                            View more
-                        </a>
-                        <a href="{{ route('shop.index', ['sort' => 'newest']) }}" class="text-xs font-medium text-zinc-500 hover:text-zinc-950">
-                            New Arrivals →
-                        </a>
-                    </div>
-                </div>
-
-                {{-- Center Floating White Product Info Card --}}
-                <div class="lg:col-span-3">
-                    <div class="rounded-xl bg-white p-4 shadow-sm ring-1 ring-zinc-200/60">
-                        <p class="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">Featured Piece</p>
-                        <a :href="slides[slide].product_url" class="mt-1 block text-xs font-semibold text-zinc-950 hover:underline" x-text="slides[slide].product_name"></a>
-                        <div x-show="slides[slide].price" class="mt-2.5 flex items-baseline gap-2 tabular-nums">
-                            <span class="text-base font-bold text-zinc-950" x-text="slides[slide].price"></span>
-                            <span x-show="slides[slide].regular_price" class="text-xs text-zinc-400 line-through" x-text="slides[slide].regular_price"></span>
-                        </div>
-                        <a :href="slides[slide].product_url" class="mt-3 inline-flex items-center gap-1 text-[11px] font-semibold text-zinc-700 hover:text-zinc-950">
-                            View more <i data-lucide="arrow-right" class="h-3 w-3"></i>
-                        </a>
-                    </div>
-                </div>
-
-                {{-- Right Studio Product Visual with Floating Motion & Pulsing Amber Badge --}}
-                <div class="relative flex justify-center lg:col-span-4">
-                    <div class="animate-soft-float relative aspect-[4/5] w-full max-w-[300px] overflow-hidden rounded-2xl bg-white shadow-md ring-1 ring-zinc-200/60">
-                        <template x-if="slides[slide].image">
-                            <img :src="slides[slide].image" :alt="slides[slide].product_name" fetchpriority="high" class="h-full w-full object-cover object-center transition duration-700 hover:scale-105">
-                        </template>
-                        <span
-                            class="animate-badge-pulse absolute right-3 top-3 flex h-12 w-12 items-center justify-center rounded-full bg-amber-400 text-[11px] font-bold uppercase tracking-tight text-zinc-950 shadow-sm"
-                            x-text="slides[slide].badge"
-                        ></span>
-                    </div>
-                </div>
-            </div>
         </section>
 
-        {{-- 2. Warm Sand Quick-Access Personalization Bar --}}
-        <section data-reveal class="grid grid-cols-1 divide-y divide-zinc-900/5 overflow-hidden rounded-xl bg-[#FAF4EF] sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4">
-            <a href="{{ auth('web')->check() ? route('customer.account') : route('login') }}" class="flex items-center gap-3.5 border-b-2 border-amber-400 px-5 py-4 transition hover:bg-[#F5ECE4]">
-                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-xs font-bold text-zinc-900 shadow-xs">
-                    {{ $customerName ? strtoupper(substr($customerName, 0, 1)) : 'HI' }}
-                </span>
-                <div class="min-w-0">
-                    <p class="truncate text-xs font-semibold text-zinc-950">
-                        {{ $customerName ? "Hi, {$customerName}" : 'Welcome!' }}
-                    </p>
-                    <p class="truncate text-[11px] text-zinc-500">Recommendations for you</p>
-                </div>
-            </a>
-
-            <a href="{{ auth('web')->check() ? route('customer.orders') : route('order.track') }}" class="flex items-center gap-3.5 px-5 py-4 transition hover:bg-[#F5ECE4]">
-                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white text-amber-600 shadow-xs">
-                    <i data-lucide="package" class="h-5 w-5"></i>
-                </span>
-                <div class="min-w-0">
-                    <p class="truncate text-xs font-semibold text-zinc-950">Your Orders</p>
-                    <p class="truncate text-[11px] text-zinc-500">Track &amp; view orders</p>
-                </div>
-            </a>
-
-            @foreach ($featuredCategories->take(2) as $quickCat)
-                <a href="{{ route('shop.category', $quickCat->slug) }}" class="flex items-center gap-3.5 px-5 py-4 transition hover:bg-[#F5ECE4]">
-                    @if ($quickCat->image_path)
-                        <img src="{{ Storage::disk(config('ecommerce.media.disk', 'public'))->url($quickCat->image_path) }}" alt="{{ $quickCat->name }}" class="h-10 w-10 shrink-0 rounded-lg object-cover">
-                    @else
-                        <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white text-xs font-bold text-zinc-700">{{ substr($quickCat->name, 0, 2) }}</span>
-                    @endif
+    <div class="mx-auto max-w-[1440px] space-y-12 px-4 py-8 sm:px-6 lg:space-y-16 lg:px-8">
+        {{-- 2. Trust Strip --}}
+        @if ($cmsHomepage['show_trust_strip'] ?? true)
+        <section data-reveal class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            @foreach ([
+                ['truck', 'Fast Delivery', 'All 64 districts · ৳'.$insideDhakaFee.' inside Dhaka'],
+                ['badge-check', '100% Authentic', 'Quality checked products'],
+                ['banknote', 'Cash on Delivery', 'Pay when you receive'],
+                ['refresh-ccw', 'Easy Exchange', 'Hassle-free returns'],
+            ] as [$trustIcon, $trustTitle, $trustText])
+                <div class="flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-white p-4">
+                    <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand">
+                        <i data-lucide="{{ $trustIcon }}" class="h-5 w-5"></i>
+                    </span>
                     <div class="min-w-0">
-                        <p class="truncate text-xs font-semibold text-zinc-950">{{ $quickCat->name }}</p>
-                        <p class="truncate text-[11px] text-zinc-500">Shop collection</p>
+                        <p class="truncate text-sm font-bold text-ink">{{ $trustTitle }}</p>
+                        <p class="truncate text-[11px] text-slate-500">{{ $trustText }}</p>
                     </div>
-                </a>
+                </div>
             @endforeach
         </section>
+        @endif
 
-        {{-- 3. Shop by Categories (4-Column Clean Light-Gray Cards) --}}
-        @if ($featuredCategories->isNotEmpty())
+        {{-- 3. Best Selling --}}
+        <x-storefront.product-rail
+            :products="$bestSellers"
+            title="Best"
+            accent="Selling"
+            subtitle="Discover our most popular products, customer favourites."
+            :url="route('shop.index', ['sort' => 'best_selling'])"
+            badge="HOT"
+            :wishlist-ids="$wishlistProductIds"
+        />
+
+        {{-- 4. Explore Our Collections (category icons) --}}
+        @if (($cmsHomepage['show_categories'] ?? true) && $collectionCategories->isNotEmpty())
             <section data-reveal>
-                <div class="mb-5 flex items-center justify-between">
-                    <h2 class="text-base font-bold tracking-tight text-zinc-950 sm:text-lg">Shop by categories</h2>
-                    <a href="{{ route('shop.index') }}" class="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 hover:text-zinc-950">
-                        All departments <i data-lucide="arrow-right" class="h-3.5 w-3.5"></i>
-                    </a>
-                </div>
+                <x-storefront.section-heading
+                    title="Explore Our"
+                    accent="Collections"
+                    subtitle="Browse every department — clothing, essentials and accessories."
+                    :url="route('shop.index')"
+                    link-label="View All Categories"
+                />
 
-                <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
-                    @foreach ($featuredCategories->take(4) as $cat)
-                        <a href="{{ route('shop.category', $cat->slug) }}" class="group flex flex-col overflow-hidden rounded-xl bg-[#F5F6F8] p-4 transition hover:bg-[#EFEFF2]">
-                            <div class="aspect-[4/4] overflow-hidden rounded-lg bg-white">
+                <div class="scroll-rail -mx-1 flex gap-3 overflow-x-auto px-1 pb-2 sm:gap-4">
+                    @foreach ($collectionCategories as $cat)
+                        <a href="{{ route('shop.category', $cat->slug) }}" class="group flex w-[88px] shrink-0 flex-col items-center gap-2 sm:w-[104px]">
+                            <span class="block aspect-square w-full overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 p-1 transition group-hover:border-brand group-hover:shadow-md">
                                 @if ($cat->image_path)
-                                    <img src="{{ Storage::disk(config('ecommerce.media.disk', 'public'))->url($cat->image_path) }}" alt="{{ $cat->image_alt ?: $cat->name }}" loading="lazy" class="h-full w-full object-cover transition duration-500 group-hover:scale-105">
+                                    <img src="{{ $mediaDisk->url($cat->image_path) }}" alt="{{ $cat->image_alt ?: $cat->name }}" loading="lazy" class="h-full w-full rounded-xl object-cover transition duration-500 group-hover:scale-105">
                                 @else
-                                    <div class="flex h-full w-full items-center justify-center text-sm font-semibold text-zinc-400">{{ $cat->name }}</div>
+                                    <span class="flex h-full w-full items-center justify-center rounded-xl bg-brand-soft text-sm font-bold text-brand">{{ substr($cat->name, 0, 2) }}</span>
                                 @endif
-                            </div>
-                            <div class="mt-3.5 flex items-center justify-between">
-                                <span class="text-xs font-semibold text-zinc-900 sm:text-sm">{{ $cat->name }}</span>
-                                <span class="text-[11px] text-zinc-400">{{ $cat->products_count }} items</span>
-                            </div>
+                            </span>
+                            <span class="line-clamp-1 text-center text-xs font-semibold text-slate-700 group-hover:text-brand">{{ $cat->name }}</span>
                         </a>
                     @endforeach
                 </div>
             </section>
         @endif
 
-        {{-- 4. Two-Column Warm Sand Promo Strip (Basics & Deals) --}}
-        <section data-reveal class="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <a href="{{ route('shop.index', ['sort' => 'featured']) }}" class="group flex items-center justify-between gap-4 overflow-hidden rounded-xl bg-[#FAF4EF] p-6 transition hover:bg-[#F4EAE1]">
-                <div class="max-w-xs">
-                    <h3 class="text-base font-bold text-zinc-950">Studio Basics</h3>
-                    <p class="mt-1.5 text-xs leading-relaxed text-zinc-600">Shop breathable cotton essentials, everyday tees, and crisp staples.</p>
-                    <span class="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-zinc-900 group-hover:underline">
-                        See more <i data-lucide="arrow-right" class="h-3 w-3"></i>
-                    </span>
-                </div>
-                @if ($basicsVisual)
-                    <img src="{{ $basicsVisual }}" alt="Studio Basics" loading="lazy" class="h-24 w-24 shrink-0 rounded-xl object-cover shadow-xs transition duration-300 group-hover:scale-105 sm:h-28 sm:w-28">
-                @endif
-            </a>
+        {{-- 5. New Arrivals --}}
+        <x-storefront.product-rail
+            :products="$newArrivals"
+            title="New"
+            accent="Arrivals"
+            subtitle="Fresh drops, just landed in store."
+            :url="route('shop.index', ['sort' => 'newest'])"
+            badge="NEW"
+            :wishlist-ids="$wishlistProductIds"
+        />
 
-            <a href="{{ route('shop.index', ['sort' => 'price_asc']) }}" class="group flex items-center justify-between gap-4 overflow-hidden rounded-xl bg-[#FAF4EF] p-6 transition hover:bg-[#F4EAE1]">
-                <div class="max-w-xs">
-                    <h3 class="text-base font-bold text-zinc-950">Deals &amp; Promotions</h3>
-                    <p class="mt-1.5 text-xs leading-relaxed text-zinc-600">Shop today's special offers, seasonal discounts, and limited drops.</p>
-                    <span class="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-zinc-900 group-hover:underline">
-                        See more <i data-lucide="arrow-right" class="h-3 w-3"></i>
-                    </span>
+        {{-- 6. Wide Promo Banner --}}
+        @if ($promoBanner)
+            <section data-reveal class="overflow-hidden rounded-2xl bg-slate-100 lg:rounded-3xl">
+                <x-storefront.banner-image :banner="$promoBanner" />
+            </section>
+        @else
+        <section data-reveal class="relative overflow-hidden rounded-3xl bg-night">
+            <div aria-hidden="true" class="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(22,78,54,0.65),transparent_55%)]"></div>
+            <div class="relative grid grid-cols-1 items-center gap-8 px-6 py-10 sm:px-10 lg:grid-cols-2 lg:px-16">
+                <div>
+                    <span class="font-accent text-xl font-semibold italic text-emerald-300">{{ $siteName }}</span>
+                    <h2 class="mt-2 text-3xl font-extrabold uppercase leading-tight tracking-tight text-white sm:text-4xl">
+                        The Complete <br class="hidden sm:block"> Collection
+                    </h2>
+                    <p class="mt-3 text-xs font-semibold uppercase tracking-[0.2em] text-white/60">
+                        @foreach ($featuredCategories->take(4) as $promoCat){{ $promoCat->name }}@if (! $loop->last) · @endif @endforeach
+                    </p>
+                    <p class="mt-4 max-w-md text-sm leading-relaxed text-white/70">
+                        Delivery across Bangladesh — ৳{{ $insideDhakaFee }} inside Dhaka, ৳{{ $outsideDhakaFee }} outside, free over ৳{{ number_format($freeThreshold) }}.
+                    </p>
+                    <a href="{{ route('shop.index') }}" class="mt-6 inline-flex items-center gap-2 rounded-full bg-white px-6 py-3 text-sm font-bold text-night transition hover:bg-brand-soft">
+                        Explore Now
+                        <i data-lucide="arrow-right" class="h-4 w-4"></i>
+                    </a>
                 </div>
-                @if ($dealsVisual)
-                    <img src="{{ $dealsVisual }}" alt="Deals and Promotions" loading="lazy" class="h-24 w-24 shrink-0 rounded-xl object-cover shadow-xs transition duration-300 group-hover:scale-105 sm:h-28 sm:w-28">
+                @if ($promoCollage->isNotEmpty())
+                    <div class="grid grid-cols-4 gap-3">
+                        @foreach ($promoCollage as $collageImage)
+                            <div class="aspect-[3/4] overflow-hidden rounded-2xl ring-1 ring-white/10 {{ $loop->even ? 'translate-y-6' : '' }}">
+                                <img src="{{ $collageImage }}" alt="" loading="lazy" class="h-full w-full object-cover">
+                            </div>
+                        @endforeach
+                    </div>
                 @endif
-            </a>
+            </div>
         </section>
 
-        {{-- 5. Wide Light-Gray Delivery Banner --}}
-        <section data-reveal class="grid grid-cols-1 items-center gap-6 overflow-hidden rounded-2xl bg-[#F5F6F8] px-6 py-8 sm:px-10 md:grid-cols-12 lg:px-14">
-            <div class="md:col-span-7">
-                <p class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Nationwide Shipping</p>
-                <h2 class="mt-2 text-2xl font-bold uppercase tracking-tight text-zinc-950 sm:text-3xl">
-                    {{ strtoupper($siteName) }} DELIVERS TO YOU
+        @endif
+
+        {{-- 7. Hot Deals --}}
+        <x-storefront.product-rail
+            :products="$seasonalProducts"
+            title="Hot"
+            accent="Deals"
+            subtitle="Limited-time prices on selected styles."
+            :url="route('shop.index', ['sort' => 'price_asc'])"
+            :wishlist-ids="$wishlistProductIds"
+        />
+
+        {{-- 8. Recently Viewed --}}
+        <x-storefront.product-rail
+            :products="$recentlyViewed"
+            title="Recently"
+            accent="Viewed"
+            subtitle="Pick up where you left off."
+            :wishlist-ids="$wishlistProductIds"
+        />
+
+        {{-- 10. Why Choose Us --}}
+        @if ($cmsHomepage['show_why_choose_us'] ?? true)
+        <section data-reveal class="grid grid-cols-1 gap-6 rounded-3xl bg-slate-50 p-6 sm:p-10 lg:grid-cols-12">
+            <div class="lg:col-span-3">
+                <span class="inline-flex items-center gap-1.5 rounded-full bg-brand-soft px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-brand">
+                    <i data-lucide="sparkles" class="h-3.5 w-3.5"></i> The {{ $siteName }} Promise
+                </span>
+                <h2 class="mt-4 text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">
+                    Why Choose <span class="font-accent font-semibold italic text-brand">{{ $siteName }}?</span>
                 </h2>
-                <p class="mt-2.5 max-w-lg text-xs leading-relaxed text-zinc-500 sm:text-sm">
-                    Fast delivery across all 64 districts of Bangladesh — ৳{{ $insideDhakaFee }} inside Dhaka, ৳{{ $outsideDhakaFee }} outside Dhaka, and free over ৳{{ number_format($freeThreshold) }} with Cash on Delivery.
-                </p>
-                <div class="mt-5 flex flex-wrap gap-3">
-                    <a href="{{ route('shop.index') }}" class="rounded-md border border-zinc-900 px-5 py-2 text-xs font-semibold text-zinc-950 transition hover:bg-zinc-950 hover:text-white">
-                        View more
-                    </a>
-                    <a href="{{ route('order.track') }}" class="rounded-md px-4 py-2 text-xs font-semibold text-zinc-600 hover:text-zinc-950">
-                        Track order →
-                    </a>
-                </div>
+                <p class="mt-3 text-sm leading-relaxed text-slate-600">Authentic products, careful packaging and delivery you can count on.</p>
+                <a href="{{ route('pages.about') }}" class="mt-6 inline-flex items-center gap-2 rounded-full bg-brand px-5 py-2.5 text-xs font-bold text-white transition hover:bg-brand-dark">
+                    Learn More About Us <i data-lucide="arrow-right" class="h-3.5 w-3.5"></i>
+                </a>
             </div>
-            <div class="flex justify-center md:col-span-5 md:justify-end">
-                @if ($deliveryVisual)
-                    <img src="{{ $deliveryVisual }}" alt="Nationwide delivery" loading="lazy" class="h-44 w-full max-w-[260px] rounded-xl object-cover shadow-xs">
+
+            <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:col-span-6">
+                @foreach ([
+                    ['shield-check', '100% Authentic', 'Every item quality checked before dispatch.'],
+                    ['truck', 'Express Delivery', 'Same-day dispatch inside Dhaka.'],
+                    ['badge-percent', 'Best Prices', 'Honest BDT pricing with regular offers.'],
+                    ['package-check', 'Careful Packing', 'Folded, wrapped and sealed with care.'],
+                    ['refresh-ccw', 'Easy Exchange', 'Wrong size? Swap it without hassle.'],
+                    ['headset', 'Friendly Support', 'Real people ready to help you.'],
+                ] as [$whyIcon, $whyTitle, $whyText])
+                    <div class="rounded-2xl border border-slate-200 bg-white p-4 transition hover:border-brand/40 hover:shadow-md">
+                        <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-soft text-brand">
+                            <i data-lucide="{{ $whyIcon }}" class="h-5 w-5"></i>
+                        </span>
+                        <p class="mt-3 text-sm font-bold text-ink">{{ $whyTitle }}</p>
+                        <p class="mt-1 text-xs leading-relaxed text-slate-500">{{ $whyText }}</p>
+                    </div>
+                @endforeach
+            </div>
+
+            <div class="relative flex flex-col justify-end overflow-hidden rounded-2xl bg-night p-6 text-white lg:col-span-3">
+                @if ($promoCollage->first())
+                    <img src="{{ $promoCollage->first() }}" alt="" loading="lazy" class="absolute inset-0 h-full w-full object-cover opacity-40">
                 @endif
+                <div class="absolute inset-0 bg-gradient-to-t from-night via-night/70 to-transparent"></div>
+                <div class="relative pt-24">
+                    <span class="text-[11px] font-bold uppercase tracking-[0.18em] text-emerald-300">Need help choosing?</span>
+                    <h3 class="mt-2 text-xl font-extrabold leading-snug">Find your perfect fit with our style team</h3>
+                    <a href="tel:{{ $storeSettings['general.support_phone'] ?? '01700000000' }}" class="mt-5 inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-xs font-bold text-night transition hover:bg-brand-soft">
+                        <i data-lucide="phone" class="h-3.5 w-3.5"></i>
+                        Call {{ $storeSettings['general.support_phone'] ?? '01700000000' }}
+                    </a>
+                </div>
             </div>
         </section>
-
-        {{-- 6. 5-Column Product Row: Recently Viewed OR New Arrivals --}}
-        @php
-            $firstRowTitle = $recentlyViewed->isNotEmpty() ? 'Recently Viewed' : 'New Arrivals';
-            $firstRowItems = $recentlyViewed->isNotEmpty() ? $recentlyViewed : $newArrivals->take(5);
-        @endphp
-        @if ($firstRowItems->isNotEmpty())
-            <section>
-                <div class="mb-5 flex items-center justify-between">
-                    <h2 class="text-base font-bold tracking-tight text-zinc-950 sm:text-lg">{{ $firstRowTitle }}</h2>
-                    <a href="{{ route('shop.index', ['sort' => 'newest']) }}" class="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 hover:text-zinc-950">
-                        See more <i data-lucide="arrow-right" class="h-3.5 w-3.5"></i>
-                    </a>
-                </div>
-                <div class="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-5">
-                    @foreach ($firstRowItems as $product)
-                        <x-storefront.product-card :product="$product" :wishlist-ids="$wishlistProductIds" badge="NEW" />
-                    @endforeach
-                </div>
-            </section>
         @endif
 
-        {{-- 7. 5-Column Product Row: Top Sellers --}}
-        @if ($bestSellers->isNotEmpty())
+        {{-- 11. Explore Everything (grid) --}}
+        @if (($cmsHomepage['show_explore'] ?? true) && $exploreProducts->isNotEmpty())
             <section>
-                <div class="mb-5 flex items-center justify-between">
-                    <h2 class="text-base font-bold tracking-tight text-zinc-950 sm:text-lg">Top Sellers</h2>
-                    <a href="{{ route('shop.index', ['sort' => 'best_selling']) }}" class="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 hover:text-zinc-950">
-                        See more <i data-lucide="arrow-right" class="h-3.5 w-3.5"></i>
-                    </a>
-                </div>
-                <div class="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-5">
-                    @foreach ($bestSellers as $product)
-                        <x-storefront.product-card :product="$product" :wishlist-ids="$wishlistProductIds" badge="TOP" />
-                    @endforeach
-                </div>
-            </section>
-        @endif
-
-        {{-- 8. Two-Column Style Split Cards ("Comfy styles for her" & "Comfy styles for him") --}}
-        <section data-reveal class="grid grid-cols-1 gap-4 md:grid-cols-2">
-            @if ($womenCategory)
-                <a href="{{ route('shop.category', $womenCategory->slug) }}" class="group grid grid-cols-12 items-center gap-4 overflow-hidden rounded-2xl bg-[#F5F6F8] p-6 transition hover:bg-[#EFEFF2]">
-                    <div class="col-span-7 flex flex-col justify-between">
-                        <div>
-                            <h3 class="text-lg font-bold tracking-tight text-zinc-950">Comfy styles for her</h3>
-                            <p class="mt-2 text-xs leading-relaxed text-zinc-500">
-                                Shop women's apparel including handloom kameez, breezy linen dresses, and scarves.
-                            </p>
-                        </div>
-                        <span class="mt-5 inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-900">
-                            Shop {{ $womenCategory->name }} <i data-lucide="arrow-right" class="h-3.5 w-3.5 transition group-hover:translate-x-0.5"></i>
-                        </span>
-                    </div>
-                    <div class="col-span-5">
-                        @if ($womenCategory->image_path)
-                            <img src="{{ Storage::disk(config('ecommerce.media.disk', 'public'))->url($womenCategory->image_path) }}" alt="{{ $womenCategory->name }}" loading="lazy" class="aspect-[4/5] w-full rounded-xl object-cover transition duration-500 group-hover:scale-105">
-                        @endif
-                    </div>
-                </a>
-            @endif
-
-            @if ($menCategory)
-                <a href="{{ route('shop.category', $menCategory->slug) }}" class="group grid grid-cols-12 items-center gap-4 overflow-hidden rounded-2xl bg-[#F5F6F8] p-6 transition hover:bg-[#EFEFF2]">
-                    <div class="col-span-7 flex flex-col justify-between">
-                        <div>
-                            <h3 class="text-lg font-bold tracking-tight text-zinc-950">Comfy styles for him</h3>
-                            <p class="mt-2 text-xs leading-relaxed text-zinc-500">
-                                Shop men's apparel including pure linen shirts, minimal panjabis, chinos, and overshirts.
-                            </p>
-                        </div>
-                        <span class="mt-5 inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-900">
-                            Shop {{ $menCategory->name }} <i data-lucide="arrow-right" class="h-3.5 w-3.5 transition group-hover:translate-x-0.5"></i>
-                        </span>
-                    </div>
-                    <div class="col-span-5">
-                        @if ($menCategory->image_path)
-                            <img src="{{ Storage::disk(config('ecommerce.media.disk', 'public'))->url($menCategory->image_path) }}" alt="{{ $menCategory->name }}" loading="lazy" class="aspect-[4/5] w-full rounded-xl object-cover transition duration-500 group-hover:scale-105">
-                        @endif
-                    </div>
-                </a>
-            @endif
-        </section>
-
-        {{-- 9. 5-Column Product Row: Ideas We Must Have For You --}}
-        @if ($recommendedProducts->isNotEmpty())
-            <section>
-                <div class="mb-5 flex items-center justify-between">
-                    <h2 class="text-base font-bold tracking-tight text-zinc-950 sm:text-lg">Ideas we must have for you</h2>
-                    <a href="{{ route('shop.index', ['sort' => 'featured']) }}" class="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 hover:text-zinc-950">
-                        See more <i data-lucide="arrow-right" class="h-3.5 w-3.5"></i>
-                    </a>
-                </div>
-                <div class="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-5">
-                    @foreach ($recommendedProducts as $product)
+                <x-storefront.section-heading
+                    title="Explore"
+                    accent="Everything"
+                    subtitle="Browse our complete collection of apparel and accessories."
+                    :url="route('shop.index')"
+                    link-label="View All Products"
+                />
+                <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-5">
+                    @foreach ($exploreProducts as $product)
                         <x-storefront.product-card :product="$product" :wishlist-ids="$wishlistProductIds" />
                     @endforeach
                 </div>
-            </section>
-        @endif
-
-        {{-- 10. Warm Sand Brand Quick-Links Bar --}}
-        @if ($featuredBrands->isNotEmpty())
-            <section data-reveal class="grid grid-cols-2 divide-y divide-zinc-900/5 overflow-hidden rounded-xl bg-[#FAF4EF] sm:divide-y-0 lg:grid-cols-4">
-                @foreach ($featuredBrands->take(4) as $brand)
-                    <a href="{{ route('shop.brand', $brand->slug) }}" class="flex items-center justify-between gap-3 px-5 py-4 transition hover:bg-[#F4EAE1]">
-                        <div class="min-w-0">
-                            <p class="truncate text-xs font-bold uppercase tracking-wide text-zinc-900">{{ $brand->name }}</p>
-                            <p class="text-[11px] text-zinc-500">{{ $brand->products_count }} {{ Str::plural('item', $brand->products_count) }} · Shop now</p>
-                        </div>
-                        <i data-lucide="arrow-right" class="h-3.5 w-3.5 shrink-0 text-zinc-400"></i>
+                <div class="mt-8 flex justify-center">
+                    <a href="{{ route('shop.index') }}" class="inline-flex items-center gap-2 rounded-full border border-brand px-6 py-3 text-sm font-bold text-brand transition hover:bg-brand hover:text-white">
+                        Load More Products
+                        <i data-lucide="arrow-down" class="h-4 w-4"></i>
                     </a>
-                @endforeach
+                </div>
             </section>
         @endif
 
-        {{-- 11. Light-Gray Newsletter Banner ("SUBSCRIBE TO THE NEWS") --}}
-        <section data-reveal class="grid grid-cols-1 items-center gap-6 overflow-hidden rounded-2xl bg-[#F5F6F8] px-6 py-9 sm:px-10 md:grid-cols-12 lg:px-14">
-            <div class="md:col-span-7">
-                <p class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Stay updated</p>
-                <h2 class="mt-2 text-2xl font-bold uppercase tracking-tight text-zinc-950 sm:text-3xl">
-                    SUBSCRIBE TO THE NEWS
-                </h2>
-                <p class="mt-2 max-w-md text-xs leading-relaxed text-zinc-500 sm:text-sm">
-                    Be aware of all seasonal launches, restocks, and special discounts across Bangladesh.
-                </p>
-                <form method="POST" action="{{ route('newsletter.subscribe') }}" class="mt-5 flex max-w-md flex-col gap-2.5 sm:flex-row">
-                    @csrf
-                    <input
-                        type="email"
-                        name="newsletter_email"
-                        required
-                        placeholder="Enter your email address"
-                        class="flex-1 rounded-md border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-950 focus:border-zinc-950 focus:outline-none"
-                    >
-                    <button type="submit" class="rounded-md border border-zinc-900 bg-zinc-950 px-5 py-2 text-xs font-semibold text-white transition hover:bg-zinc-800">
-                        Subscribe
-                    </button>
-                </form>
-            </div>
-            <div class="hidden justify-end md:col-span-5 md:flex">
-                @if ($newsletterVisual)
-                    <img src="{{ $newsletterVisual }}" alt="Subscribe to news" loading="lazy" class="h-44 w-56 rounded-xl object-cover shadow-xs">
-                @endif
-            </div>
-        </section>
+        {{-- 12. Customer Reviews --}}
+        @if (($cmsHomepage['show_reviews'] ?? true) && $customerReviews->isNotEmpty())
+            <section data-reveal>
+                <x-storefront.section-heading
+                    title="Customer"
+                    accent="Reviews"
+                    subtitle="Real experiences from our customers."
+                />
+                <div class="scroll-rail -mx-1 grid auto-cols-[85%] grid-flow-col gap-4 overflow-x-auto px-1 pb-2 sm:auto-cols-[calc((100%-1rem)/2)] lg:auto-cols-[calc((100%-2rem)/3)]">
+                    @foreach ($customerReviews as $review)
+                        <article class="flex flex-col rounded-2xl border border-slate-200 bg-white p-5">
+                            <div class="flex items-center justify-between gap-3">
+                                <div class="flex items-center gap-3">
+                                    <span class="flex h-10 w-10 items-center justify-center rounded-full bg-brand text-sm font-bold text-white">
+                                        {{ strtoupper(substr($review->user?->name ?? 'C', 0, 1)) }}
+                                    </span>
+                                    <div>
+                                        <p class="text-sm font-bold text-ink">{{ $review->user?->name ?? 'Verified Customer' }}</p>
+                                        <p class="inline-flex items-center gap-1 text-[11px] font-semibold text-brand"><i data-lucide="badge-check" class="h-3 w-3"></i> Verified Buyer</p>
+                                    </div>
+                                </div>
+                                <div class="flex items-center gap-0.5" aria-label="{{ $review->rating }} out of 5 stars">
+                                    @foreach (range(1, 5) as $star)
+                                        <i data-lucide="star" class="h-3.5 w-3.5 {{ $star <= $review->rating ? 'fill-amber-400 text-amber-400' : 'text-slate-300' }}"></i>
+                                    @endforeach
+                                </div>
+                            </div>
+                            @if ($review->title)
+                                <p class="mt-4 text-sm font-bold text-ink">{{ $review->title }}</p>
+                            @endif
+                            <p class="mt-2 line-clamp-4 text-sm leading-relaxed text-slate-600">{{ $review->body }}</p>
+                            @if ($review->product)
+                                <a href="{{ route('product.show', $review->product->slug) }}" class="mt-auto flex items-center gap-3 border-t border-slate-100 pt-4 text-xs font-semibold text-slate-700 hover:text-brand">
+                                    @if ($review->product->images->first())
+                                        <img src="{{ $review->product->images->first()->url('thumb') }}" alt="" class="h-10 w-10 rounded-lg object-cover">
+                                    @endif
+                                    <span class="line-clamp-1">{{ $review->product->name }}</span>
+                                </a>
+                            @endif
+                        </article>
+                    @endforeach
+                </div>
+            </section>
+        @endif
 
     </div>
 @endsection

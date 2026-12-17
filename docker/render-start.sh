@@ -63,3 +63,4 @@ chmod -R ug+rwx storage bootstrap/cache
 
 echo "Starting Apache on port ${PORT}..."
 exec apache2-foreground
+

@@ -6,6 +6,7 @@ use App\Actions\Inventory\AdjustStockAction;
 use App\Enums\ProductStatus;
 use App\Enums\ProductType;
 use App\Enums\StockMovementType;
+use App\Exceptions\InsufficientStockException;
 use App\Models\AttributeValue;
 use App\Models\Product;
 use App\Models\ProductImage;
@@ -16,6 +17,7 @@ use App\Services\Media\ImageUploadService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class ProductService
 {
@@ -320,6 +322,7 @@ class ProductService
 
                     $retainedIds[] = $variant->id;
                     $this->syncVariantAttributes($variant, (array) ($row['attribute_value_ids'] ?? []));
+                    $this->applyVariantStockEdit($product, $variant, $row, $index, $actor);
 
                     continue;
                 }
@@ -343,7 +346,7 @@ class ProductService
             $retainedIds[] = $variant->id;
             $this->syncVariantAttributes($variant, (array) ($row['attribute_value_ids'] ?? []));
 
-            $initialStock = (int) ($row['initial_stock'] ?? 0);
+            $initialStock = (int) ($row['stock'] ?? $row['initial_stock'] ?? 0);
             if ($initialStock > 0) {
                 $this->adjustStock->execute(
                     product: $product,
@@ -362,6 +365,41 @@ class ProductService
 
         $totalStock = (int) $product->variants()->sum('stock_quantity');
         $product->forceFill(['stock_quantity' => $totalStock])->save();
+    }
+
+    /**
+     * Record a stock change made in the product form as a ledger adjustment.
+     *
+     * Only the difference from the stock shown when the form was opened is applied,
+     * so orders placed while the admin was editing are not overwritten.
+     *
+     * @param  array<string, mixed>  $row
+     */
+    private function applyVariantStockEdit(Product $product, ProductVariant $variant, array $row, int|string $index, ?User $actor): void
+    {
+        if (($row['stock'] ?? '') === '' || ($row['stock_original'] ?? '') === '') {
+            return;
+        }
+
+        $delta = (int) $row['stock'] - (int) $row['stock_original'];
+        if ($delta === 0) {
+            return;
+        }
+
+        try {
+            $this->adjustStock->execute(
+                product: $product,
+                type: StockMovementType::Adjustment,
+                quantity: $delta,
+                variant: $variant,
+                actor: $actor,
+                reason: 'Stock updated from product form',
+            );
+        } catch (InsufficientStockException) {
+            throw ValidationException::withMessages([
+                "variants.{$index}.stock" => "Stock for {$variant->name} changed while you were editing (orders may have been placed). Please reload and try again.",
+            ]);
+        }
     }
 
     /**

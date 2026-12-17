@@ -3,8 +3,10 @@
 use App\Http\Controllers\Admin\ActivityLogController;
 use App\Http\Controllers\Admin\AttributeController;
 use App\Http\Controllers\Admin\Auth\AuthenticatedSessionController;
+use App\Http\Controllers\Admin\BannerController;
 use App\Http\Controllers\Admin\BrandController;
 use App\Http\Controllers\Admin\CategoryController;
+use App\Http\Controllers\Admin\CmsController;
 use App\Http\Controllers\Admin\CouponController;
 use App\Http\Controllers\Admin\CourierController;
 use App\Http\Controllers\Admin\CustomerController;
@@ -116,6 +118,26 @@ Route::middleware(['auth:admin', 'admin.access'])->group(function (): void {
     Route::prefix('reports')->name('reports.')->group(function (): void {
         Route::get('/', [ReportController::class, 'index'])->middleware('permission:reports.view,admin')->name('index');
         Route::get('/export', [ReportController::class, 'export'])->middleware('permission:reports.export,admin')->name('export');
+    });
+
+    // Banners (storefront hero slider & promo banners)
+    Route::prefix('banners')->name('banners.')->middleware('permission:banners.manage,admin')->group(function (): void {
+        Route::get('/', [BannerController::class, 'index'])->name('index');
+        Route::get('/create', [BannerController::class, 'create'])->name('create');
+        Route::post('/', [BannerController::class, 'store'])->name('store');
+        Route::get('/{banner}/edit', [BannerController::class, 'edit'])->name('edit');
+        Route::put('/{banner}', [BannerController::class, 'update'])->name('update');
+        Route::delete('/{banner}', [BannerController::class, 'destroy'])->name('destroy');
+    });
+
+    // Website CMS (Header, Footer, Homepage & About sections)
+    Route::prefix('cms')->name('cms.')->middleware('permission:pages.manage,admin')->group(function (): void {
+        Route::get('/header', [CmsController::class, 'header'])->name('header');
+        Route::put('/header', [CmsController::class, 'updateHeader'])->name('header.update');
+        Route::get('/footer', [CmsController::class, 'footer'])->name('footer');
+        Route::put('/footer', [CmsController::class, 'updateFooter'])->name('footer.update');
+        Route::get('/homepage', [CmsController::class, 'homepage'])->name('homepage');
+        Route::put('/homepage', [CmsController::class, 'updateHomepage'])->name('homepage.update');
     });
 
     // Coupons

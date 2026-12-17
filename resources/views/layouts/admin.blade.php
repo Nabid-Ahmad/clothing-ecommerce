@@ -167,6 +167,97 @@
                     </div>
                 @endif
 
+                @if ($admin?->canAny(['banners.manage', 'pages.manage']))
+                    @php
+                        $cmsActive = request()->routeIs('admin.banners.*', 'admin.cms.*');
+                    @endphp
+                    <div class="space-y-1" x-data="{ cmsOpen: {{ $cmsActive ? 'true' : 'false' }} }">
+                        <p x-show="!sidebarCollapsed" class="px-3 text-[11px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
+                            Content
+                        </p>
+
+                        <button
+                            type="button"
+                            @click="cmsOpen = !cmsOpen; if (sidebarCollapsed) sidebarCollapsed = false"
+                            :aria-expanded="cmsOpen"
+                            @class([
+                                'group flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
+                                'bg-zinc-900 text-white dark:bg-white dark:text-zinc-950' => $cmsActive,
+                                'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-zinc-800/80 dark:hover:text-white' => ! $cmsActive,
+                            ])
+                        >
+                            <span class="flex items-center gap-3 overflow-hidden">
+                                <i data-lucide="layout-template" class="h-4 w-4 shrink-0"></i>
+                                <span x-show="!sidebarCollapsed" class="truncate">Website CMS</span>
+                            </span>
+                            <i
+                                x-show="!sidebarCollapsed"
+                                data-lucide="chevron-down"
+                                class="h-3.5 w-3.5 shrink-0 transition-transform duration-200"
+                                :class="cmsOpen && 'rotate-180'"
+                            ></i>
+                        </button>
+
+                        <div
+                            x-show="cmsOpen && !sidebarCollapsed"
+                            x-collapse
+                            class="ml-3.5 space-y-0.5 border-l border-zinc-200 pl-3 dark:border-zinc-800"
+                        >
+                            @if ($admin?->can('banners.manage'))
+                                <a
+                                    href="{{ route('admin.banners.index') }}"
+                                    @class([
+                                        'flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[13px] font-medium transition-colors',
+                                        'bg-zinc-100 text-zinc-950 dark:bg-zinc-800 dark:text-white' => request()->routeIs('admin.banners.*'),
+                                        'text-zinc-600 hover:bg-zinc-100/80 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-zinc-800/60 dark:hover:text-white' => ! request()->routeIs('admin.banners.*'),
+                                    ])
+                                >
+                                    <i data-lucide="image" class="h-3.5 w-3.5 shrink-0"></i>
+                                    <span>Banners &amp; Sliders</span>
+                                </a>
+                            @endif
+
+                            @if ($admin?->can('pages.manage'))
+                                <a
+                                    href="{{ route('admin.cms.header') }}"
+                                    @class([
+                                        'flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[13px] font-medium transition-colors',
+                                        'bg-zinc-100 text-zinc-950 dark:bg-zinc-800 dark:text-white' => request()->routeIs('admin.cms.header*'),
+                                        'text-zinc-600 hover:bg-zinc-100/80 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-zinc-800/60 dark:hover:text-white' => ! request()->routeIs('admin.cms.header*'),
+                                    ])
+                                >
+                                    <i data-lucide="panel-top" class="h-3.5 w-3.5 shrink-0"></i>
+                                    <span>Header &amp; Nav</span>
+                                </a>
+
+                                <a
+                                    href="{{ route('admin.cms.footer') }}"
+                                    @class([
+                                        'flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[13px] font-medium transition-colors',
+                                        'bg-zinc-100 text-zinc-950 dark:bg-zinc-800 dark:text-white' => request()->routeIs('admin.cms.footer*'),
+                                        'text-zinc-600 hover:bg-zinc-100/80 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-zinc-800/60 dark:hover:text-white' => ! request()->routeIs('admin.cms.footer*'),
+                                    ])
+                                >
+                                    <i data-lucide="panel-bottom" class="h-3.5 w-3.5 shrink-0"></i>
+                                    <span>Footer &amp; Social</span>
+                                </a>
+
+                                <a
+                                    href="{{ route('admin.cms.homepage') }}"
+                                    @class([
+                                        'flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[13px] font-medium transition-colors',
+                                        'bg-zinc-100 text-zinc-950 dark:bg-zinc-800 dark:text-white' => request()->routeIs('admin.cms.homepage*'),
+                                        'text-zinc-600 hover:bg-zinc-100/80 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-zinc-800/60 dark:hover:text-white' => ! request()->routeIs('admin.cms.homepage*'),
+                                    ])
+                                >
+                                    <i data-lucide="layout-grid" class="h-3.5 w-3.5 shrink-0"></i>
+                                    <span>Homepage &amp; About</span>
+                                </a>
+                            @endif
+                        </div>
+                    </div>
+                @endif
+
                 @if ($admin?->canAny(['orders.view', 'payments.view', 'couriers.view', 'coupons.manage', 'reports.view', 'reviews.moderate']))
                     <div class="space-y-1">
                         <p x-show="!sidebarCollapsed" class="px-3 text-[11px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">

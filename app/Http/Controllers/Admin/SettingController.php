@@ -21,6 +21,7 @@ class SettingController extends Controller
     public function index(): View
     {
         $settingsByGroup = Setting::query()
+            ->where('group', '!=', 'cms')
             ->orderBy('group')
             ->orderBy('key')
             ->get()

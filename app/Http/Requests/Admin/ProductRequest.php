@@ -84,6 +84,8 @@ class ProductRequest extends FormRequest
             'variants.*.sale_price' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
             'variants.*.cost_price' => ['nullable', 'numeric', 'min:0'],
             'variants.*.initial_stock' => ['nullable', 'integer', 'min:0'],
+            'variants.*.stock' => ['nullable', 'integer', 'min:0', 'max:1000000'],
+            'variants.*.stock_original' => ['nullable', 'integer'],
             'variants.*.low_stock_threshold' => ['nullable', 'integer', 'min:0'],
             'variants.*.weight_grams' => ['nullable', 'integer', 'min:0'],
             'variants.*.is_active' => ['nullable', 'boolean'],

@@ -5,6 +5,7 @@ namespace App\View\Composers;
 use App\Models\Category;
 use App\Models\Wishlist;
 use App\Services\Cart\CartService;
+use App\Services\CmsService;
 use App\Services\SettingsService;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\View\View;
@@ -16,6 +17,7 @@ class StorefrontLayoutComposer
     public function __construct(
         private readonly SettingsService $settings,
         private readonly CartService $cartService,
+        private readonly CmsService $cms,
     ) {}
 
     public function compose(View $view): void
@@ -54,6 +56,9 @@ class StorefrontLayoutComposer
 
         $view->with([
             'storeSettings' => $this->settings->all(),
+            'cmsHeader' => $this->cms->header(),
+            'cmsFooter' => $this->cms->footer(),
+            'cmsHomepage' => $this->cms->homepage(),
             'navCategories' => $navCategories,
             'initialCartSummary' => $cartSummary,
             'wishlistProductIds' => $wishlistProductIds,

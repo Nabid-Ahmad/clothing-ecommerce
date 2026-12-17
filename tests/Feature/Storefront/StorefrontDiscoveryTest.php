@@ -107,10 +107,9 @@ class StorefrontDiscoveryTest extends TestCase
         // Visiting the homepage afterwards displays Recently Viewed section
         $this->get(route('home'))
             ->assertOk()
-            ->assertSee('Recently Viewed')
-            ->assertSee('Tailored Chino')
-            ->assertSee('Shop by categories')
-            ->assertSee('SUBSCRIBE TO THE NEWS');
+            ->assertSeeInOrder(['Recently', 'Viewed', 'Tailored Chino'])
+            ->assertSeeInOrder(['Explore Our', 'Collections'])
+            ->assertSee('newsletter_email', false);
 
         $this->get(route('product.show', $draft->slug))->assertNotFound();
     }

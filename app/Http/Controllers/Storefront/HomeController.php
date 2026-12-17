@@ -2,11 +2,15 @@
 
 namespace App\Http\Controllers\Storefront;
 
+use App\Enums\BannerPlacement;
 use App\Enums\ProductStatus;
+use App\Enums\ReviewStatus;
 use App\Http\Controllers\Controller;
+use App\Models\Banner;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Product;
+use App\Models\ProductReview;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -114,6 +118,23 @@ class HomeController extends Controller
             ->take(6)
             ->values();
 
+        $collectionCategories = Category::query()
+            ->where('is_active', true)
+            ->orderByRaw('parent_id is not null')
+            ->orderBy('sort_order')
+            ->limit(16)
+            ->get(['id', 'name', 'slug', 'image_path', 'image_alt']);
+
+        $customerReviews = ProductReview::query()
+            ->where('status', ReviewStatus::Approved)
+            ->with(['user:id,name', 'product:id,name,slug', 'product.images'])
+            ->latest()
+            ->limit(6)
+            ->get();
+
+        $heroBanners = Banner::query()->liveFor(BannerPlacement::HeroSlider)->limit(8)->get();
+        $promoBanner = Banner::query()->liveFor(BannerPlacement::PromoBanner)->first();
+
         return view('storefront.home', [
             'featuredCategories' => $featuredCategories,
             'newArrivals' => $newArrivals,
@@ -124,6 +145,10 @@ class HomeController extends Controller
             'featuredBrands' => $featuredBrands,
             'recentlyViewed' => $recentlyViewed,
             'editorialGallery' => $editorialGallery,
+            'collectionCategories' => $collectionCategories,
+            'customerReviews' => $customerReviews,
+            'heroBanners' => $heroBanners,
+            'promoBanner' => $promoBanner,
         ]);
     }
 

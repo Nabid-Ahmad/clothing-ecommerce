@@ -151,6 +151,79 @@ class ProductManagementTest extends TestCase
             ->assertSessionHasErrors('variants.0.sku');
     }
 
+    public function test_admin_can_set_and_edit_stock_per_size_and_colour(): void
+    {
+        $size = Attribute::factory()->create(['name' => 'Size', 'slug' => 'size']);
+        $color = Attribute::factory()->create(['name' => 'Color', 'slug' => 'color']);
+        $sizeXl = AttributeValue::factory()->for($size)->create(['value' => 'XL', 'slug' => 'xl']);
+        $sizeL = AttributeValue::factory()->for($size)->create(['value' => 'L', 'slug' => 'l']);
+        $black = AttributeValue::factory()->for($color)->create(['value' => 'Black', 'slug' => 'black']);
+
+        $payload = fn (array $variants): array => [
+            'product_type' => ProductType::Variable->value,
+            'name' => 'Oxford Shirt',
+            'sku' => 'OXF-01',
+            'regular_price' => 2190,
+            'status' => ProductStatus::Published->value,
+            'variants' => $variants,
+        ];
+
+        $this->actingAs($this->admin, 'admin')
+            ->post(route('admin.products.store'), $payload([
+                ['name' => 'XL / Black', 'sku' => 'OXF-XL-BLK', 'stock' => 10, 'is_active' => 1, 'attribute_value_ids' => [$sizeXl->id, $black->id]],
+                ['name' => 'L / Black', 'sku' => 'OXF-L-BLK', 'stock' => 4, 'is_active' => 1, 'attribute_value_ids' => [$sizeL->id, $black->id]],
+            ]))
+            ->assertRedirect();
+
+        $product = Product::query()->where('sku', 'OXF-01')->firstOrFail();
+        $xlBlack = $product->variants()->where('sku', 'OXF-XL-BLK')->firstOrFail();
+        $lBlack = $product->variants()->where('sku', 'OXF-L-BLK')->firstOrFail();
+        $this->assertSame(10, $xlBlack->stock_quantity);
+        $this->assertSame(14, $product->stock_quantity);
+
+        // Edit XL / Black from 10 to 15; L / Black is left unchanged.
+        $this->actingAs($this->admin, 'admin')
+            ->put(route('admin.products.update', $product), $payload([
+                ['id' => $xlBlack->id, 'name' => 'XL / Black', 'sku' => 'OXF-XL-BLK', 'stock' => 15, 'stock_original' => 10, 'is_active' => 1, 'attribute_value_ids' => [$sizeXl->id, $black->id]],
+                ['id' => $lBlack->id, 'name' => 'L / Black', 'sku' => 'OXF-L-BLK', 'stock' => 4, 'stock_original' => 4, 'is_active' => 1, 'attribute_value_ids' => [$sizeL->id, $black->id]],
+            ]))
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(15, $xlBlack->fresh()->stock_quantity);
+        $this->assertSame(19, $product->fresh()->stock_quantity);
+        $this->assertDatabaseHas('stock_movements', [
+            'product_variant_id' => $xlBlack->id,
+            'type' => 'adjustment',
+            'quantity_before' => 10,
+            'quantity_after' => 15,
+        ]);
+        $this->assertSame(1, $lBlack->stockMovements()->count());
+    }
+
+    public function test_stock_edit_applies_only_the_change_when_orders_arrive_while_editing(): void
+    {
+        $product = Product::factory()->create(['product_type' => ProductType::Variable, 'sku' => 'TEE-RACE', 'regular_price' => 990]);
+        $variant = $product->variants()->create(['sku' => 'TEE-RACE-M', 'name' => 'M', 'stock_quantity' => 10, 'is_active' => true]);
+
+        // Admin opened the form at 10; meanwhile 2 were sold.
+        $variant->forceFill(['stock_quantity' => 8])->save();
+
+        $this->actingAs($this->admin, 'admin')
+            ->put(route('admin.products.update', $product), [
+                'product_type' => ProductType::Variable->value,
+                'name' => $product->name,
+                'sku' => 'TEE-RACE',
+                'regular_price' => 990,
+                'status' => ProductStatus::Published->value,
+                'variants' => [
+                    ['id' => $variant->id, 'name' => 'M', 'sku' => 'TEE-RACE-M', 'stock' => 12, 'stock_original' => 10, 'is_active' => 1],
+                ],
+            ])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(10, $variant->fresh()->stock_quantity);
+    }
+
     public function test_product_permissions_are_strictly_enforced(): void
     {
         $editor = User::factory()->admin()->create();

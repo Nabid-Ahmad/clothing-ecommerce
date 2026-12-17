@@ -7,16 +7,26 @@
 @source '../views/components/storefront/**/*.blade.php';
 
 @theme {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+    --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
+    --font-display: 'Public Sans', 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+    --font-accent: 'Playfair Display', Georgia, serif;
+    --color-brand: #164E36;
+    --color-brand-dark: #0F3A28;
+    --color-brand-soft: #E8F5E9;
+    --color-night: #040D0C;
     --color-surface: #FFFFFF;
     --color-surface-subtle: #F8F8F7;
-    --color-ink: #111111;
-    --color-ink-muted: #666666;
+    --color-ink: #0F172A;
+    --color-ink-muted: #64748B;
     --color-line: #E7E5E4;
 }
 
 @layer base {
+    h1, h2, h3 {
+        font-family: var(--font-display);
+    }
+
     [x-cloak] {
         display: none !important;
     }
@@ -94,6 +104,36 @@
     .animate-soft-float,
     .animate-badge-pulse,
     .animate-cart-pop {
+        animation: none !important;
+    }
+}
+
+/* Horizontal scroll rails (category icons, product carousels) */
+.scroll-rail {
+    scrollbar-width: none;
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+}
+
+.scroll-rail::-webkit-scrollbar {
+    display: none;
+}
+
+.scroll-rail > * {
+    scroll-snap-align: start;
+}
+
+@keyframes marquee {
+    from { transform: translate3d(0, 0, 0); }
+    to { transform: translate3d(-50%, 0, 0); }
+}
+
+.animate-marquee {
+    animation: marquee 32s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .animate-marquee {
         animation: none !important;
     }
 }

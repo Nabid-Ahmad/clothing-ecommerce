@@ -12,7 +12,8 @@
         'sale_price' => $v->sale_price,
         'cost_price' => $v->cost_price,
         'stock_quantity' => $v->stock_quantity,
-        'initial_stock' => 0,
+        'stock' => $v->stock_quantity,
+        'stock_original' => $v->stock_quantity,
         'low_stock_threshold' => $v->low_stock_threshold,
         'weight_grams' => $v->weight_grams,
         'is_active' => $v->is_active,
@@ -42,10 +43,56 @@
             productType: '{{ old('product_type', $product->product_type?->value ?? 'simple') }}',
             baseSku: '{{ old('sku', $product->sku ?? '') }}',
             basePrice: '{{ old('regular_price', $product->regular_price ?? '') }}',
+            baseSalePrice: '{{ old('sale_price', $product->sale_price ?? '') }}',
+            init() {
+                {{-- Combinations still on the product price pick up the product sale price too. --}}
+                this.variants.forEach(v => {
+                    if (this.sameAmount(v.regular_price, this.basePrice) && (v.sale_price ?? '') === '') {
+                        v.sale_price = this.baseSalePrice;
+                    }
+                });
+                this.$watch('basePrice', (now, before) => this.followProductPrice('regular_price', now, before));
+                this.$watch('baseSalePrice', (now, before) => this.followProductPrice('sale_price', now, before));
+            },
+            sameAmount(a, b) {
+                return a !== '' && a !== null && b !== '' && b !== null && Number(a) === Number(b);
+            },
+            followProductPrice(field, now, before) {
+                {{-- Rows that matched the old product price (or were empty) follow the new one; custom prices stay. --}}
+                this.variants.forEach(v => {
+                    if ((v[field] ?? '') === '' || this.sameAmount(v[field], before)) {
+                        v[field] = now;
+                    }
+                });
+            },
+            useProductPriceForAll() {
+                this.variants.forEach(v => {
+                    v.regular_price = this.basePrice;
+                    v.sale_price = this.baseSalePrice;
+                });
+            },
             newImagePreviews: [],
             variants: @js($existingVariants),
             variationAttributes: @js($variationAttributes),
             selectedAttrValues: {},
+            bulkStock: '',
+            get valueLookup() {
+                const map = {};
+                this.variationAttributes.forEach(attr => attr.values.forEach(val => {
+                    map[val.id] = { ...val, attribute: attr.name };
+                }));
+                return map;
+            },
+            get totalStock() {
+                return this.variants.reduce((sum, v) => sum + (parseInt(v.stock, 10) || 0), 0);
+            },
+            chipsFor(variant) {
+                return (variant.attribute_value_ids || []).map(id => this.valueLookup[id]).filter(Boolean);
+            },
+            applyBulkStock() {
+                if (this.bulkStock === '' || this.bulkStock < 0) return;
+                this.variants.forEach(v => v.stock = parseInt(this.bulkStock, 10));
+            },
             handleFiles(event) {
                 this.newImagePreviews = Array.from(event.target.files).map(file => ({
                     name: file.name,
@@ -78,10 +125,11 @@
                         sku: `${prefix}-${suffix}`,
                         name: label,
                         regular_price: this.basePrice || '',
-                        sale_price: '',
+                        sale_price: this.baseSalePrice || '',
                         cost_price: '',
                         stock_quantity: 0,
-                        initial_stock: 0,
+                        stock: 0,
+                        stock_original: '',
                         low_stock_threshold: 5,
                         weight_grams: '',
                         is_active: true,
@@ -95,10 +143,11 @@
                     sku: `${(this.baseSku || 'SKU').toUpperCase()}-V${this.variants.length + 1}`,
                     name: '',
                     regular_price: this.basePrice || '',
-                    sale_price: '',
+                    sale_price: this.baseSalePrice || '',
                     cost_price: '',
                     stock_quantity: 0,
-                    initial_stock: 0,
+                    stock: 0,
+                    stock_original: '',
                     low_stock_threshold: 5,
                     weight_grams: '',
                     is_active: true,
@@ -106,6 +155,7 @@
                 });
             },
             removeVariant(index) {
+                if (this.variants[index].id && !confirm('Remove this size/colour combination? Its stock will be removed too.')) return;
                 this.variants.splice(index, 1);
             }
         }"
@@ -117,7 +167,7 @@
                 'images' => '2. Product Images',
                 'pricing' => '3. Pricing',
                 'inventory' => '4. Inventory',
-                'variants' => '5. Attributes & Variations',
+                'variants' => '5. Size, Colour & Stock',
                 'related' => '6. Related Products',
                 'seo' => '7. SEO Information',
             ] as $key => $label)
@@ -277,7 +327,7 @@
                         </div>
                         <div>
                             <label class="block text-xs font-medium uppercase tracking-wider text-zinc-500">Sale Price (৳)</label>
-                            <input type="number" step="0.01" min="0" name="sale_price" value="{{ old('sale_price', $product->sale_price) }}" class="mt-1.5 w-full rounded-lg border border-zinc-200 px-3.5 py-2 text-sm tabular-nums dark:border-zinc-700 dark:bg-zinc-950">
+                            <input type="number" step="0.01" min="0" name="sale_price" x-model="baseSalePrice" class="mt-1.5 w-full rounded-lg border border-zinc-200 px-3.5 py-2 text-sm tabular-nums dark:border-zinc-700 dark:bg-zinc-950">
                         </div>
                         <div>
                             <label class="block text-xs font-medium uppercase tracking-wider text-zinc-500">Sale Starts</label>
@@ -306,9 +356,9 @@
                                 <input type="number" min="0" name="initial_stock" value="{{ old('initial_stock', 0) }}" class="mt-1.5 w-full rounded-lg border border-zinc-200 px-3.5 py-2 text-sm tabular-nums dark:border-zinc-700 dark:bg-zinc-950">
                             </div>
                             <div x-show="productType === 'variable'" x-cloak class="sm:col-span-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-3 text-xs text-zinc-600 dark:border-zinc-800 dark:bg-zinc-950/60 dark:text-zinc-300">
-                                <span><strong>Variable Product:</strong> Opening stock is entered per SKU variant (Size / Color) and automatically synced to this product's total.</span>
+                                <span><strong>Variable Product:</strong> Stock is set for each size &amp; colour combination (e.g. XL / Black = 10). The product total is calculated automatically.</span>
                                 <button type="button" @click="tab = 'variants'" class="rounded-lg bg-zinc-950 px-3 py-1.5 font-semibold text-white hover:bg-zinc-800 dark:bg-white dark:text-zinc-950">
-                                    Manage Variant Stock →
+                                    Set Size &amp; Colour Stock →
                                 </button>
                             </div>
                         @else
@@ -360,12 +410,20 @@
                 </x-admin.card>
             </div>
 
-            {{-- TAB 5: Attributes & Variations --}}
+            {{-- TAB 5: Size, Colour & Stock --}}
             <div x-show="tab === 'variants'" x-cloak class="space-y-6">
-                {{-- Variant Matrix Generator (for Variable Products) --}}
+                {{-- Simple product: explain how to enable size/colour stock --}}
+                <div x-show="productType !== 'variable'" class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+                    <span>This is a <strong>Simple</strong> product with one stock number. To keep stock per size and colour (e.g. XL / Black = 10), switch it to <strong>Variable</strong>.</span>
+                    <button type="button" @click="productType = 'variable'" class="rounded-lg bg-zinc-950 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-zinc-800 dark:bg-white dark:text-zinc-950">
+                        Switch to Variable
+                    </button>
+                </div>
+
                 <div x-show="productType === 'variable'" class="space-y-6">
-                    <x-admin.card title="Variant Matrix Generator" description="Select only the attribute values you actually stock, then generate combinations.">
-                        <div class="space-y-4">
+                    {{-- Step 1: choose sizes & colours --}}
+                    <x-admin.card title="Step 1 — Choose sizes and colours" description="Tick the sizes and colours you have, then click Create Combinations.">
+                        <div class="space-y-5">
                             <template x-for="attr in variationAttributes" :key="attr.id">
                                 <div>
                                     <p class="text-xs font-semibold uppercase tracking-wider text-zinc-500" x-text="attr.name"></p>
@@ -374,82 +432,114 @@
                                             <button
                                                 type="button"
                                                 @click="toggleAttrValue(attr.id, val)"
-                                                :class="isSelected(attr.id, val.id) ? 'border-zinc-950 bg-zinc-950 text-white dark:border-white dark:bg-white dark:text-zinc-950' : 'border-zinc-200 bg-white text-zinc-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300'"
-                                                class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors"
+                                                :class="isSelected(attr.id, val.id) ? 'border-zinc-950 bg-zinc-950 text-white dark:border-white dark:bg-white dark:text-zinc-950' : 'border-zinc-200 bg-white text-zinc-700 hover:border-zinc-400 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300'"
+                                                class="inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors"
                                             >
-                                                <span x-show="val.color_hex" class="h-2.5 w-2.5 rounded-full border border-black/20" :style="`background:${val.color_hex}`"></span>
+                                                <span x-show="val.color_hex" class="h-3 w-3 rounded-full border border-black/20" :style="`background:${val.color_hex}`"></span>
                                                 <span x-text="val.value"></span>
                                             </button>
                                         </template>
                                     </div>
                                 </div>
                             </template>
-                            <div class="flex items-center gap-3 pt-2">
-                                <button type="button" @click="generateMatrix()" class="rounded-lg bg-zinc-950 px-4 py-2 text-xs font-medium text-white hover:bg-zinc-800 dark:bg-white dark:text-zinc-950">
-                                    Generate Selected Combinations
+                            <div class="flex flex-wrap items-center gap-3 border-t border-zinc-100 pt-4 dark:border-zinc-800">
+                                <button type="button" @click="generateMatrix()" class="inline-flex items-center gap-1.5 rounded-lg bg-zinc-950 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800 dark:bg-white dark:text-zinc-950">
+                                    <i data-lucide="plus" class="h-4 w-4"></i>
+                                    Create Combinations
                                 </button>
-                                <button type="button" @click="addBlankVariant()" class="rounded-lg border border-zinc-200 px-3.5 py-2 text-xs font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800">
-                                    + Add Custom Variant Row
+                                <button type="button" @click="addBlankVariant()" class="text-xs font-medium text-zinc-500 underline hover:text-zinc-900 dark:hover:text-white">
+                                    Add a custom row instead
                                 </button>
                             </div>
                         </div>
                     </x-admin.card>
 
-                    <x-admin.card title="Product Variants" :padded="false">
+                    {{-- Step 2: stock per combination --}}
+                    <x-admin.card title="Step 2 — Stock for each combination" :padded="false">
+                        <div x-show="variants.length > 0" class="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200/80 px-4 py-3 dark:border-zinc-800">
+                            <div class="flex items-center gap-2 text-sm">
+                                <span class="text-zinc-500">Set the same stock for all:</span>
+                                <input type="number" min="0" x-model="bulkStock" placeholder="e.g. 10" class="w-24 rounded-lg border border-zinc-200 px-2.5 py-1.5 text-sm tabular-nums dark:border-zinc-700 dark:bg-zinc-950">
+                                <button type="button" @click="applyBulkStock()" class="rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800">Apply</button>
+                            </div>
+                            <button type="button" @click="useProductPriceForAll()" class="rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800" :title="`Set every row to ৳${basePrice || 0}${baseSalePrice ? ' / sale ৳' + baseSalePrice : ''}`">
+                                Use product price for all
+                            </button>
+                            <p class="text-sm text-zinc-600 dark:text-zinc-300">
+                                Total stock: <strong class="tabular-nums text-zinc-950 dark:text-white" x-text="totalStock"></strong> pcs
+                            </p>
+                        </div>
+
                         <div class="overflow-x-auto">
-                            <table class="min-w-full divide-y divide-zinc-200 text-xs dark:divide-zinc-800">
-                                <thead class="bg-zinc-50 text-left font-medium uppercase tracking-wider text-zinc-500 dark:bg-zinc-950">
+                            <table class="min-w-full divide-y divide-zinc-200 text-sm dark:divide-zinc-800">
+                                <thead class="bg-zinc-50 text-left text-xs font-medium uppercase tracking-wider text-zinc-500 dark:bg-zinc-950">
                                     <tr>
-                                        <th class="px-4 py-3">Variant Name</th>
-                                        <th class="px-4 py-3">SKU *</th>
+                                        <th class="px-4 py-3">Size / Colour</th>
+                                        <th class="px-4 py-3">Stock (pcs) *</th>
                                         <th class="px-4 py-3">Price (৳)</th>
                                         <th class="px-4 py-3">Sale (৳)</th>
-                                        <th class="px-4 py-3">Stock</th>
-                                        <th class="px-4 py-3">Active</th>
+                                        <th class="px-4 py-3">SKU</th>
+                                        <th class="px-4 py-3">Visible</th>
                                         <th class="px-4 py-3"></th>
                                     </tr>
                                 </thead>
                                 <tbody class="divide-y divide-zinc-200/70 dark:divide-zinc-800/70">
                                     <template x-for="(variant, index) in variants" :key="index">
-                                        <tr>
-                                            <td class="px-4 py-2.5">
+                                        <tr :class="!variant.is_active && 'opacity-50'">
+                                            <td class="px-4 py-3">
                                                 <input type="hidden" :name="`variants[${index}][id]`" :value="variant.id">
+                                                <input type="hidden" :name="`variants[${index}][stock_original]`" :value="variant.stock_original">
                                                 <template x-for="valId in (variant.attribute_value_ids || [])" :key="valId">
                                                     <input type="hidden" :name="`variants[${index}][attribute_value_ids][]`" :value="valId">
                                                 </template>
-                                                <input type="text" :name="`variants[${index}][name]`" x-model="variant.name" required class="w-40 rounded border border-zinc-200 px-2 py-1.5 text-xs dark:border-zinc-700 dark:bg-zinc-950">
-                                            </td>
-                                            <td class="px-4 py-2.5">
-                                                <input type="text" :name="`variants[${index}][sku]`" x-model="variant.sku" required class="w-36 rounded border border-zinc-200 px-2 py-1.5 font-mono text-xs uppercase dark:border-zinc-700 dark:bg-zinc-950">
-                                            </td>
-                                            <td class="px-4 py-2.5">
-                                                <input type="number" step="0.01" min="0" :name="`variants[${index}][regular_price]`" x-model="variant.regular_price" class="w-24 rounded border border-zinc-200 px-2 py-1.5 text-xs tabular-nums dark:border-zinc-700 dark:bg-zinc-950">
-                                            </td>
-                                            <td class="px-4 py-2.5">
-                                                <input type="number" step="0.01" min="0" :name="`variants[${index}][sale_price]`" x-model="variant.sale_price" class="w-24 rounded border border-zinc-200 px-2 py-1.5 text-xs tabular-nums dark:border-zinc-700 dark:bg-zinc-950">
-                                            </td>
-                                            <td class="px-4 py-2.5">
-                                                <template x-if="!variant.id">
-                                                    <input type="number" min="0" :name="`variants[${index}][initial_stock]`" x-model="variant.initial_stock" placeholder="Init" class="w-20 rounded border border-zinc-200 px-2 py-1.5 text-xs tabular-nums dark:border-zinc-700 dark:bg-zinc-950">
+
+                                                <template x-if="chipsFor(variant).length > 0">
+                                                    <div class="flex flex-wrap items-center gap-1.5">
+                                                        <input type="hidden" :name="`variants[${index}][name]`" :value="variant.name">
+                                                        <template x-for="chip in chipsFor(variant)" :key="chip.id">
+                                                            <span class="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-2.5 py-1 text-xs font-semibold text-zinc-800 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100">
+                                                                <span x-show="chip.color_hex" class="h-3 w-3 rounded-full border border-black/20" :style="`background:${chip.color_hex}`"></span>
+                                                                <span x-text="chip.value"></span>
+                                                            </span>
+                                                        </template>
+                                                    </div>
                                                 </template>
-                                                <template x-if="variant.id">
-                                                    <span class="tabular-nums font-medium" x-text="`${variant.stock_quantity} (ledger)`"></span>
+                                                <template x-if="chipsFor(variant).length === 0">
+                                                    <input type="text" :name="`variants[${index}][name]`" x-model="variant.name" required placeholder="e.g. XL / Black" class="w-40 rounded-lg border border-zinc-200 px-2.5 py-1.5 text-sm dark:border-zinc-700 dark:bg-zinc-950">
                                                 </template>
                                             </td>
-                                            <td class="px-4 py-2.5">
-                                                <input type="checkbox" :name="`variants[${index}][is_active]`" value="1" x-model="variant.is_active" class="h-4 w-4 rounded border-zinc-300">
+                                            <td class="px-4 py-3">
+                                                <input type="number" min="0" :name="`variants[${index}][stock]`" x-model.number="variant.stock" required class="w-24 rounded-lg border-2 border-zinc-300 px-2.5 py-1.5 text-sm font-semibold tabular-nums focus:border-zinc-950 focus:outline-none dark:border-zinc-600 dark:bg-zinc-950">
+                                                <p x-show="variant.id && variant.stock !== variant.stock_original" class="mt-1 text-[11px] text-amber-600" x-text="`was ${variant.stock_original}`"></p>
                                             </td>
-                                            <td class="px-4 py-2.5 text-right">
-                                                <button type="button" @click="removeVariant(index)" class="text-rose-600 hover:underline">Remove</button>
+                                            <td class="px-4 py-3">
+                                                <input type="number" step="0.01" min="0" :name="`variants[${index}][regular_price]`" x-model="variant.regular_price" :placeholder="basePrice || 'Product price'" class="w-24 rounded-lg border border-zinc-200 px-2.5 py-1.5 text-sm tabular-nums dark:border-zinc-700 dark:bg-zinc-950">
+                                            </td>
+                                            <td class="px-4 py-3">
+                                                <input type="number" step="0.01" min="0" :name="`variants[${index}][sale_price]`" x-model="variant.sale_price" :placeholder="baseSalePrice || '—'" class="w-24 rounded-lg border border-zinc-200 px-2.5 py-1.5 text-sm tabular-nums dark:border-zinc-700 dark:bg-zinc-950">
+                                            </td>
+                                            <td class="px-4 py-3">
+                                                <input type="text" :name="`variants[${index}][sku]`" x-model="variant.sku" required class="w-36 rounded-lg border border-zinc-200 px-2.5 py-1.5 font-mono text-xs uppercase text-zinc-500 dark:border-zinc-700 dark:bg-zinc-950">
+                                            </td>
+                                            <td class="px-4 py-3">
+                                                <input type="checkbox" :name="`variants[${index}][is_active]`" value="1" x-model="variant.is_active" class="h-4 w-4 rounded border-zinc-300" title="Uncheck to hide this combination from customers">
+                                            </td>
+                                            <td class="px-4 py-3 text-right">
+                                                <button type="button" @click="removeVariant(index)" class="rounded-md p-1.5 text-zinc-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40" aria-label="Remove combination">
+                                                    <i data-lucide="trash-2" class="h-4 w-4"></i>
+                                                </button>
                                             </td>
                                         </tr>
                                     </template>
                                     <tr x-show="variants.length === 0">
-                                        <td colspan="7" class="px-4 py-8 text-center text-zinc-500">No variants added yet. Select attributes above and click Generate.</td>
+                                        <td colspan="7" class="px-4 py-10 text-center text-sm text-zinc-500">No combinations yet. Choose sizes and colours in Step 1, then click <strong>Create Combinations</strong>.</td>
                                     </tr>
                                 </tbody>
                             </table>
                         </div>
+                        <p x-show="variants.length > 0" class="border-t border-zinc-200/80 px-4 py-3 text-xs text-zinc-500 dark:border-zinc-800">
+                            Price and Sale come from the Pricing tab and follow it when you change it there. Type a different amount to give one combination its own price. Every stock change is recorded in the stock ledger.
+                        </p>
                     </x-admin.card>
                 </div>
 

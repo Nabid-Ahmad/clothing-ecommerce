@@ -81,95 +81,168 @@
 
         <div class="mt-8 grid grid-cols-1 gap-10 lg:grid-cols-4">
             {{-- Filter Sidebar --}}
-            <aside :class="filterDrawer ? 'block' : 'hidden lg:block'" class="space-y-7">
-                <form method="GET" action="{{ $baseAction }}" class="space-y-6">
+            <aside :class="filterDrawer ? 'block' : 'hidden lg:block'" class="lg:self-start lg:sticky lg:top-24">
+                <form method="GET" action="{{ $baseAction }}" class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_8px_28px_-18px_rgba(15,23,42,0.18)]">
                     @if (! empty($filters['q']))
                         <input type="hidden" name="q" value="{{ $filters['q'] }}">
                     @endif
 
-                    {{-- Nested Categories --}}
-                    @if ($categories->isNotEmpty())
-                        <div>
-                            <h2 class="text-xs font-semibold uppercase tracking-wider text-zinc-950">Categories</h2>
-                            <ul class="mt-3 space-y-1.5 text-sm">
-                                @foreach ($categories as $cat)
-                                    <li>
-                                        <a href="{{ route('shop.category', $cat->slug) }}" @class(['hover:text-zinc-950', 'font-semibold text-zinc-950' => $activeCategory?->id === $cat->id, 'text-zinc-600' => $activeCategory?->id !== $cat->id])>
-                                            {{ $cat->name }}
-                                        </a>
-                                        @if ($cat->children->isNotEmpty())
-                                            <ul class="mt-1 space-y-1 border-l border-zinc-200 pl-3 text-xs">
-                                                @foreach ($cat->children as $child)
-                                                    <li>
-                                                        <a href="{{ route('shop.category', $child->slug) }}" @class(['hover:text-zinc-950', 'font-semibold text-zinc-950' => $activeCategory?->id === $child->id, 'text-zinc-500' => $activeCategory?->id !== $child->id])>
-                                                            {{ $child->name }}
-                                                        </a>
-                                                    </li>
-                                                @endforeach
-                                            </ul>
-                                        @endif
-                                    </li>
-                                @endforeach
-                            </ul>
+                    {{-- Sidebar Header --}}
+                    <div class="flex items-center justify-between border-b border-slate-100 bg-slate-50/70 px-5 py-4">
+                        <div class="flex items-center gap-2">
+                            <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-soft text-brand">
+                                <i data-lucide="sliders-horizontal" class="h-3.5 w-3.5"></i>
+                            </span>
+                            <span class="text-sm font-bold tracking-tight text-ink">Filters</span>
                         </div>
-                    @endif
-
-                    {{-- Price Range --}}
-                    <div class="border-t border-zinc-200 pt-5">
-                        <h2 class="text-xs font-semibold uppercase tracking-wider text-zinc-950">Price Range (BDT)</h2>
-                        <div class="mt-3 grid grid-cols-2 gap-2">
-                            <input type="number" name="min_price" min="0" value="{{ $filters['min_price'] ?? '' }}" placeholder="Min ৳" class="rounded-lg border border-zinc-200 px-3 py-1.5 text-xs">
-                            <input type="number" name="max_price" min="0" value="{{ $filters['max_price'] ?? '' }}" placeholder="Max ৳" class="rounded-lg border border-zinc-200 px-3 py-1.5 text-xs">
-                        </div>
+                        @if ($hasActiveFilters)
+                            <a href="{{ $baseAction }}" class="text-xs font-semibold text-brand transition hover:underline">Reset</a>
+                        @endif
                     </div>
 
-                    {{-- Brands --}}
-                    @if (! $activeBrand && $brands->isNotEmpty())
-                        <div class="border-t border-zinc-200 pt-5">
-                            <h2 class="text-xs font-semibold uppercase tracking-wider text-zinc-950">Brand</h2>
-                            <div class="mt-3 space-y-2 text-xs text-zinc-700">
-                                @php $selectedBrands = (array) ($filters['brand'] ?? []); @endphp
-                                @foreach ($brands as $b)
-                                    <label class="flex items-center gap-2">
-                                        <input type="checkbox" name="brand[]" value="{{ $b->slug }}" @checked(in_array($b->slug, $selectedBrands, true)) class="h-3.5 w-3.5 rounded border-zinc-300">
-                                        <span>{{ $b->name }}</span>
-                                    </label>
-                                @endforeach
+                    <div class="divide-y divide-slate-100">
+                        {{-- Nested Categories --}}
+                        @if ($categories->isNotEmpty())
+                            <div x-data="{ open: true }" class="px-5 py-4">
+                                <button type="button" @click="open = !open" class="flex w-full items-center justify-between text-left">
+                                    <span class="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-500">Categories</span>
+                                    <i data-lucide="chevron-down" class="h-4 w-4 text-slate-400 transition-transform duration-200" :class="open && 'rotate-180'"></i>
+                                </button>
+                                <ul x-show="open" x-collapse class="mt-3 space-y-1">
+                                    @foreach ($categories as $cat)
+                                        @php
+                                            $isParentActive = $activeCategory?->id === $cat->id;
+                                            $isChildActive = $cat->children->contains('id', $activeCategory?->id);
+                                        @endphp
+                                        <li x-data="{ expanded: {{ ($isParentActive || $isChildActive) ? 'true' : 'false' }} }">
+                                            <div class="flex items-center gap-1">
+                                                <a
+                                                    href="{{ route('shop.category', $cat->slug) }}"
+                                                    @class([
+                                                        'flex flex-1 items-center justify-between rounded-xl px-3 py-2 text-[13px] transition',
+                                                        'bg-brand font-semibold text-white shadow-xs' => $isParentActive,
+                                                        'bg-brand-soft/60 font-semibold text-brand' => ! $isParentActive && $isChildActive,
+                                                        'font-medium text-slate-700 hover:bg-slate-50 hover:text-brand' => ! $isParentActive && ! $isChildActive,
+                                                    ])
+                                                >
+                                                    <span>{{ $cat->name }}</span>
+                                                    @if ($isParentActive)
+                                                        <span class="h-1.5 w-1.5 rounded-full bg-white/90"></span>
+                                                    @endif
+                                                </a>
+                                                @if ($cat->children->isNotEmpty())
+                                                    <button
+                                                        type="button"
+                                                        @click="expanded = !expanded"
+                                                        class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                                                        aria-label="Toggle {{ $cat->name }} subcategories"
+                                                    >
+                                                        <i data-lucide="chevron-down" class="h-3.5 w-3.5 transition-transform duration-200" :class="expanded && 'rotate-180'"></i>
+                                                    </button>
+                                                @endif
+                                            </div>
+                                            @if ($cat->children->isNotEmpty())
+                                                <ul x-show="expanded" x-collapse class="ml-3.5 mt-1 space-y-0.5 border-l-2 border-slate-100 pl-2.5">
+                                                    @foreach ($cat->children as $child)
+                                                        @php $childSelected = $activeCategory?->id === $child->id; @endphp
+                                                        <li>
+                                                            <a
+                                                                href="{{ route('shop.category', $child->slug) }}"
+                                                                @class([
+                                                                    'block rounded-lg px-2.5 py-1.5 text-xs transition',
+                                                                    'bg-brand-soft font-semibold text-brand' => $childSelected,
+                                                                    'font-medium text-slate-500 hover:bg-slate-50 hover:text-ink' => ! $childSelected,
+                                                                ])
+                                                            >
+                                                                {{ $child->name }}
+                                                            </a>
+                                                        </li>
+                                                    @endforeach
+                                                </ul>
+                                            @endif
+                                        </li>
+                                    @endforeach
+                                </ul>
+                            </div>
+                        @endif
+
+                        {{-- Price Range --}}
+                        <div x-data="{ open: true }" class="px-5 py-4">
+                            <button type="button" @click="open = !open" class="flex w-full items-center justify-between text-left">
+                                <span class="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-500">Price Range (BDT)</span>
+                                <i data-lucide="chevron-down" class="h-4 w-4 text-slate-400 transition-transform duration-200" :class="open && 'rotate-180'"></i>
+                            </button>
+                            <div x-show="open" x-collapse class="mt-3 grid grid-cols-2 gap-2.5">
+                                <div class="flex items-center rounded-xl border border-slate-200 bg-slate-50/50 px-2.5 py-2 transition focus-within:border-brand focus-within:bg-white focus-within:ring-2 focus-within:ring-brand/15">
+                                    <span class="mr-1 text-xs font-semibold text-slate-400">৳</span>
+                                    <input type="number" name="min_price" min="0" value="{{ $filters['min_price'] ?? '' }}" placeholder="Min" class="w-full min-w-0 bg-transparent text-xs font-medium text-ink placeholder:text-slate-400 focus:outline-none">
+                                </div>
+                                <div class="flex items-center rounded-xl border border-slate-200 bg-slate-50/50 px-2.5 py-2 transition focus-within:border-brand focus-within:bg-white focus-within:ring-2 focus-within:ring-brand/15">
+                                    <span class="mr-1 text-xs font-semibold text-slate-400">৳</span>
+                                    <input type="number" name="max_price" min="0" value="{{ $filters['max_price'] ?? '' }}" placeholder="Max" class="w-full min-w-0 bg-transparent text-xs font-medium text-ink placeholder:text-slate-400 focus:outline-none">
+                                </div>
                             </div>
                         </div>
-                    @endif
 
-                    {{-- Filterable Attributes (Size, Color, Fabric, etc.) --}}
-                    @php $selectedAttrIds = array_map('intval', (array) ($filters['attr'] ?? [])); @endphp
-                    @foreach ($filterableAttributes as $attr)
-                        @if ($attr->values->isNotEmpty())
-                            <div class="border-t border-zinc-200 pt-5">
-                                <h2 class="text-xs font-semibold uppercase tracking-wider text-zinc-950">{{ $attr->name }}</h2>
-                                <div class="mt-3 flex flex-wrap gap-2">
-                                    @foreach ($attr->values as $val)
-                                        <label class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-zinc-200 px-2.5 py-1 text-xs has-[:checked]:border-zinc-950 has-[:checked]:bg-zinc-950 has-[:checked]:text-white">
-                                            <input type="checkbox" name="attr[]" value="{{ $val->id }}" @checked(in_array($val->id, $selectedAttrIds, true)) class="sr-only">
-                                            @if ($val->color_hex)
-                                                <span class="h-2.5 w-2.5 rounded-full border border-black/15" style="background:{{ $val->color_hex }}"></span>
-                                            @endif
-                                            <span>{{ $val->value }}</span>
+                        {{-- Brands --}}
+                        @if (! $activeBrand && $brands->isNotEmpty())
+                            <div x-data="{ open: true }" class="px-5 py-4">
+                                <button type="button" @click="open = !open" class="flex w-full items-center justify-between text-left">
+                                    <span class="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-500">Brand</span>
+                                    <i data-lucide="chevron-down" class="h-4 w-4 text-slate-400 transition-transform duration-200" :class="open && 'rotate-180'"></i>
+                                </button>
+                                <div x-show="open" x-collapse class="mt-2.5 space-y-1">
+                                    @php $selectedBrands = (array) ($filters['brand'] ?? []); @endphp
+                                    @foreach ($brands as $b)
+                                        <label class="flex cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50 has-[:checked]:bg-brand-soft/60 has-[:checked]:font-semibold has-[:checked]:text-brand">
+                                            <input type="checkbox" name="brand[]" value="{{ $b->slug }}" @checked(in_array($b->slug, $selectedBrands, true)) class="h-3.5 w-3.5 rounded border-slate-300 accent-brand">
+                                            <span>{{ $b->name }}</span>
                                         </label>
                                     @endforeach
                                 </div>
                             </div>
                         @endif
-                    @endforeach
 
-                    <div class="border-t border-zinc-200 pt-5">
-                        <label class="flex items-center gap-2 text-xs font-medium text-zinc-700">
-                            <input type="checkbox" name="in_stock" value="1" @checked(! empty($filters['in_stock'])) class="h-4 w-4 rounded border-zinc-300">
-                            <span>In Stock Only</span>
-                        </label>
+                        {{-- Filterable Attributes (Size, Color, Fabric, etc.) --}}
+                        @php $selectedAttrIds = array_map('intval', (array) ($filters['attr'] ?? [])); @endphp
+                        @foreach ($filterableAttributes as $attr)
+                            @if ($attr->values->isNotEmpty())
+                                <div x-data="{ open: true }" class="px-5 py-4">
+                                    <button type="button" @click="open = !open" class="flex w-full items-center justify-between text-left">
+                                        <span class="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-500">{{ $attr->name }}</span>
+                                        <i data-lucide="chevron-down" class="h-4 w-4 text-slate-400 transition-transform duration-200" :class="open && 'rotate-180'"></i>
+                                    </button>
+                                    <div x-show="open" x-collapse class="mt-3 flex flex-wrap gap-1.5">
+                                        @foreach ($attr->values as $val)
+                                            <label class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:border-brand/40 hover:text-brand has-[:checked]:border-brand has-[:checked]:bg-brand has-[:checked]:text-white">
+                                                <input type="checkbox" name="attr[]" value="{{ $val->id }}" @checked(in_array($val->id, $selectedAttrIds, true)) class="sr-only">
+                                                @if ($val->color_hex)
+                                                    <span class="h-3 w-3 rounded-full ring-1 ring-black/15" style="background:{{ $val->color_hex }}"></span>
+                                                @endif
+                                                <span>{{ $val->value }}</span>
+                                            </label>
+                                        @endforeach
+                                    </div>
+                                </div>
+                            @endif
+                        @endforeach
+
+                        {{-- Availability --}}
+                        <div class="px-5 py-4">
+                            <label class="flex cursor-pointer items-center justify-between rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-xs font-semibold text-slate-700 transition hover:border-brand/40 has-[:checked]:border-brand/40 has-[:checked]:bg-brand-soft/50 has-[:checked]:text-brand">
+                                <span>In Stock Only</span>
+                                <input type="checkbox" name="in_stock" value="1" @checked(! empty($filters['in_stock'])) class="h-4 w-4 rounded border-slate-300 accent-brand">
+                            </label>
+                        </div>
                     </div>
 
-                    <button type="submit" class="w-full rounded-lg bg-zinc-950 py-2.5 text-xs font-semibold text-white hover:bg-zinc-800">
-                        Apply Filters
-                    </button>
+                    {{-- Apply Action --}}
+                    <div class="border-t border-slate-100 bg-slate-50/60 p-4">
+                        <button type="submit" class="flex w-full items-center justify-center gap-2 rounded-xl bg-brand py-2.5 text-xs font-bold tracking-wide text-white shadow-xs transition hover:bg-brand-dark">
+                            <i data-lucide="check" class="h-3.5 w-3.5"></i>
+                            Apply Filters
+                        </button>
+                    </div>
                 </form>
             </aside>
 

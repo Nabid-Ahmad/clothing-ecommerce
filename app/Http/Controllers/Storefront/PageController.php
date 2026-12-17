@@ -2,7 +2,10 @@
 
 namespace App\Http\Controllers\Storefront;
 
+use App\Enums\ProductStatus;
 use App\Http\Controllers\Controller;
+use App\Models\Category;
+use App\Models\Product;
 use App\Services\SettingsService;
 use Illuminate\View\View;
 
@@ -14,9 +17,31 @@ class PageController extends Controller
     {
         $name = $this->siteName();
 
-        return $this->render('About '.$name, [
-            ['About us', "{$name} is a Bangladesh-based online clothing store. We select everyday and occasion wear, price it honestly, and deliver it nationwide."],
-            ['Our promise', 'The price you see on a product is the price you pay for it. Delivery charges and any coupon discount are shown clearly before you place your order, and you pay nothing extra at the door.'],
+        $showcaseImages = Product::query()
+            ->where('status', ProductStatus::Published)
+            ->with(['images' => fn ($q) => $q->orderByDesc('is_primary')->orderBy('sort_order')])
+            ->latest('published_at')
+            ->limit(3)
+            ->get()
+            ->map(fn (Product $product): ?array => $product->images->first() ? [
+                'url' => $product->images->first()->url('card'),
+                'alt' => $product->name,
+                'name' => $product->name,
+                'link' => route('product.show', $product->slug),
+            ] : null)
+            ->filter()
+            ->values();
+
+        return view('storefront.about', [
+            'siteName' => $name,
+            'productCount' => Product::query()->where('status', ProductStatus::Published)->count(),
+            'categoryCount' => Category::query()->where('is_active', true)->count(),
+            'insideDhakaFee' => (int) $this->settings->get('shipping.inside_dhaka_fee', 70),
+            'outsideDhakaFee' => (int) $this->settings->get('shipping.outside_dhaka_fee', 130),
+            'freeThreshold' => (int) $this->settings->get('shipping.free_shipping_threshold', 2500),
+            'supportPhone' => (string) $this->settings->get('general.support_phone', '01700000000'),
+            'supportEmail' => (string) $this->settings->get('general.support_email', 'support@example.com'),
+            'showcaseImages' => $showcaseImages,
         ]);
     }
 
