@@ -60,12 +60,12 @@ class ProductFilterService
 
         if (isset($filters['min_price']) && $filters['min_price'] !== '' && is_numeric($filters['min_price'])) {
             $min = (float) $filters['min_price'];
-            $query->whereRaw(Product::effectivePriceSql().' >= (? + 0)', [$min]);
+            $query->whereRaw(Product::effectivePriceSql().' >= CAST(? AS DECIMAL(12, 2))', [$min]);
         }
 
         if (isset($filters['max_price']) && $filters['max_price'] !== '' && is_numeric($filters['max_price'])) {
             $max = (float) $filters['max_price'];
-            $query->whereRaw(Product::effectivePriceSql().' <= (? + 0)', [$max]);
+            $query->whereRaw(Product::effectivePriceSql().' <= CAST(? AS DECIMAL(12, 2))', [$max]);
         }
 
         if (! empty($filters['in_stock'])) {

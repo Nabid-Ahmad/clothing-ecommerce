@@ -259,7 +259,7 @@ class Product extends Model
         $variantSale = 'CASE WHEN pv.sale_price IS NOT NULL THEN pv.sale_price WHEN pv.regular_price IS NULL THEN products.sale_price END';
         $variant = "CASE WHEN ({$variantSale}) IS NOT NULL AND ({$variantSale}) > 0 AND ({$variantSale}) < {$variantRegular} AND {$window} THEN ({$variantSale}) ELSE {$variantRegular} END";
 
-        return "(CASE WHEN products.product_type = 'variable' THEN COALESCE((SELECT MIN({$variant}) FROM product_variants pv WHERE pv.product_id = products.id AND pv.is_active = 1 AND pv.deleted_at IS NULL), {$simple}) ELSE {$simple} END)";
+        return "(CASE WHEN products.product_type = 'variable' THEN COALESCE((SELECT MIN({$variant}) FROM product_variants pv WHERE pv.product_id = products.id AND pv.is_active = true AND pv.deleted_at IS NULL), {$simple}) ELSE {$simple} END)";
     }
 
     /**
