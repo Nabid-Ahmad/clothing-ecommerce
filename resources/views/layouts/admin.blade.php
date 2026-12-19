@@ -396,6 +396,74 @@
                 </div>
 
                 <div class="flex items-center gap-2">
+                    {{-- Pending Order Notifications --}}
+                    <div class="relative" x-data="{ open: false }" @click.outside="open = false" @keydown.escape.window="open = false">
+                        <button
+                            type="button"
+                            @click="open = !open"
+                            class="relative flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-200/80 text-zinc-600 transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                            aria-label="Pending order notifications"
+                        >
+                            <i data-lucide="bell" class="h-4 w-4"></i>
+                            @if (($pendingOrdersCount ?? 0) > 0)
+                                <span class="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold leading-none text-white">
+                                    {{ $pendingOrdersCount > 99 ? '99+' : $pendingOrdersCount }}
+                                </span>
+                            @endif
+                        </button>
+
+                        <div
+                            x-show="open"
+                            x-cloak
+                            x-transition
+                            class="absolute right-0 z-50 mt-2 w-80 overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-lg dark:border-zinc-800 dark:bg-zinc-900"
+                        >
+                            <div class="flex items-center justify-between border-b border-zinc-100 px-4 py-3 dark:border-zinc-800">
+                                <span class="text-xs font-semibold text-zinc-950 dark:text-white">Pending Orders</span>
+                                <span class="rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
+                                    {{ $pendingOrdersCount ?? 0 }} new
+                                </span>
+                            </div>
+
+                            <div class="max-h-72 divide-y divide-zinc-100 overflow-y-auto dark:divide-zinc-800">
+                                @forelse ($pendingOrdersList ?? [] as $pendingOrder)
+                                    <a
+                                        href="{{ route('admin.orders.show', $pendingOrder) }}"
+                                        class="flex items-start justify-between gap-3 px-4 py-3 transition-colors hover:bg-zinc-50 dark:hover:bg-zinc-800/60"
+                                    >
+                                        <div class="min-w-0">
+                                            <p class="font-mono text-xs font-semibold text-zinc-950 dark:text-white">
+                                                {{ $pendingOrder->order_number }}
+                                            </p>
+                                            <p class="mt-0.5 truncate text-xs text-zinc-500 dark:text-zinc-400">
+                                                {{ $pendingOrder->customer_name }}
+                                            </p>
+                                        </div>
+                                        <div class="shrink-0 text-right">
+                                            <p class="text-xs font-semibold tabular-nums text-zinc-950 dark:text-white">
+                                                ৳{{ number_format((float) $pendingOrder->grand_total, 0) }}
+                                            </p>
+                                            <p class="mt-0.5 text-[10px] text-zinc-400">
+                                                {{ $pendingOrder->placed_at?->diffForHumans() }}
+                                            </p>
+                                        </div>
+                                    </a>
+                                @empty
+                                    <div class="px-4 py-6 text-center text-xs text-zinc-500 dark:text-zinc-400">
+                                        No pending orders right now.
+                                    </div>
+                                @endforelse
+                            </div>
+
+                            <a
+                                href="{{ route('admin.orders.index', ['status' => 'pending']) }}"
+                                class="block border-t border-zinc-100 bg-zinc-50/70 px-4 py-2.5 text-center text-xs font-semibold text-zinc-700 transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950/40 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                            >
+                                View all pending orders →
+                            </a>
+                        </div>
+                    </div>
+
                     {{-- Light/Dark Toggle --}}
                     <button
                         type="button"

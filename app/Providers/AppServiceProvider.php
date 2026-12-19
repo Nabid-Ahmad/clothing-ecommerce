@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Models\User;
+use App\View\Composers\AdminLayoutComposer;
 use App\View\Composers\StorefrontLayoutComposer;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
@@ -51,5 +52,6 @@ class AppServiceProvider extends ServiceProvider
         });
 
         View::composer(['layouts.storefront', 'storefront.*'], StorefrontLayoutComposer::class);
+        View::composer('layouts.admin', AdminLayoutComposer::class);
     }
 }

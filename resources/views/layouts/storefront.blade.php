@@ -380,14 +380,16 @@
     </div>
 
     {{-- Toast Container --}}
-    <div class="fixed bottom-20 right-5 z-50 flex flex-col gap-2 lg:bottom-5" aria-live="polite">
+    <div class="pointer-events-none fixed left-1/2 top-5 z-[60] flex w-full max-w-sm -translate-x-1/2 flex-col items-center gap-2 px-4" aria-live="polite">
         <template x-for="toast in $store.toast.items" :key="toast.id">
             <div
                 x-transition
                 :class="toast.type === 'error' ? 'bg-rose-600 text-white' : 'bg-zinc-950 text-white'"
-                class="rounded-lg px-4 py-2.5 text-xs font-medium shadow-lg"
-                x-text="toast.message"
-            ></div>
+                class="pointer-events-auto flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold shadow-lg ring-1 ring-black/10"
+            >
+                <span :class="toast.type === 'error' ? 'bg-rose-300' : 'bg-emerald-400'" class="h-2 w-2 shrink-0 rounded-full"></span>
+                <span x-text="toast.message"></span>
+            </div>
         </template>
     </div>
 

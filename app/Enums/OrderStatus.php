@@ -37,11 +37,11 @@ enum OrderStatus: string
     public function allowedTransitions(): array
     {
         return match ($this) {
-            self::Pending => [self::Confirmed, self::Cancelled],
+            self::Pending => [self::Processing, self::Cancelled],
             self::Confirmed => [self::Processing, self::Cancelled],
-            self::Processing => [self::Packed, self::Shipped, self::Cancelled],
+            self::Processing => [self::Shipped, self::Cancelled],
             self::Packed => [self::Shipped, self::Cancelled],
-            self::Shipped => [self::OutForDelivery, self::Delivered, self::Returned],
+            self::Shipped => [self::Delivered, self::Returned],
             self::OutForDelivery => [self::Delivered, self::Returned],
             self::Delivered => [self::Returned, self::Refunded],
             self::Cancelled => [self::Refunded],

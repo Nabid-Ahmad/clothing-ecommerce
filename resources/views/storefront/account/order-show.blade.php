@@ -20,6 +20,8 @@
             <x-storefront.account-nav />
 
             <div class="space-y-6 lg:col-span-3">
+                <x-storefront.order-progress :order="$order" />
+
                 <div class="rounded-2xl border border-zinc-200 p-6">
                     <h2 class="text-sm font-semibold text-zinc-950">Items</h2>
                     <ul class="mt-4 divide-y divide-zinc-100 text-sm">

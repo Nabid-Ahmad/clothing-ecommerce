@@ -151,19 +151,28 @@ class InventoryController extends Controller
         $type = (string) $request->query('type', '');
         $search = trim((string) $request->query('search', ''));
 
-        $movements = StockMovement::query()
-            ->with(['product', 'variant', 'creator'])
+        $baseQuery = StockMovement::query()
             ->when($type !== '', fn ($q) => $q->where('type', $type))
             ->when($search !== '', fn ($q) => $q->where(fn ($sq) => $sq
                 ->where('reason', 'like', "%{$search}%")
                 ->orWhereHas('product', fn ($pq) => $pq->withTrashed()->where('name', 'like', "%{$search}%")->orWhere('sku', 'like', "%{$search}%"))
-                ->orWhereHas('variant', fn ($vq) => $vq->withTrashed()->where('sku', 'like', "%{$search}%"))))
+                ->orWhereHas('variant', fn ($vq) => $vq->withTrashed()->where('sku', 'like', "%{$search}%"))));
+
+        $summary = [
+            'total_entries' => (clone $baseQuery)->count(),
+            'units_added' => (int) (clone $baseQuery)->where('quantity_change', '>', 0)->sum('quantity_change'),
+            'units_deducted' => abs((int) (clone $baseQuery)->where('quantity_change', '<', 0)->sum('quantity_change')),
+        ];
+
+        $movements = (clone $baseQuery)
+            ->with(['product', 'variant', 'creator'])
             ->latest('created_at')
             ->paginate(25)
             ->withQueryString();
 
         return view('admin.inventory.movements', [
             'movements' => $movements,
+            'summary' => $summary,
             'types' => StockMovementType::cases(),
             'type' => $type,
             'search' => $search,

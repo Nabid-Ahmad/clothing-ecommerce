@@ -17,13 +17,13 @@ enum StockMovementType: string
     public function label(): string
     {
         return match ($this) {
-            self::StockIn => 'Stock In (Restock)',
-            self::StockOut => 'Stock Out',
-            self::OrderDeduction => 'Order Deduction',
-            self::OrderRestock => 'Order Restock',
-            self::ReturnRestock => 'Returned Stock',
-            self::Adjustment => 'Manual Adjustment',
-            self::Damage => 'Damaged Stock',
+            self::StockIn => 'Stock Added',
+            self::StockOut => 'Stock Removed',
+            self::OrderDeduction => 'Sold (Order)',
+            self::OrderRestock => 'Cancelled Order Restock',
+            self::ReturnRestock => 'Customer Return',
+            self::Adjustment => 'Manual Edit',
+            self::Damage => 'Damaged / Lost',
             self::TransferIn => 'Transfer In',
             self::TransferOut => 'Transfer Out',
         };

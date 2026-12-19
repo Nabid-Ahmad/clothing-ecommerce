@@ -4,7 +4,7 @@
 @section('robots', 'noindex,nofollow')
 
 @section('content')
-    <div class="mx-auto max-w-3xl px-4 py-12 sm:px-6">
+    <div class="mx-auto max-w-4xl px-4 py-12 sm:px-6">
         <h1 class="text-3xl font-semibold tracking-tight text-zinc-950">Track Your Order</h1>
         <p class="mt-2 text-sm text-zinc-500">Enter your order number and mobile number to view live fulfillment progress.</p>
 
@@ -43,6 +43,8 @@
                         @endforeach
                     </div>
                 @endif
+
+                <x-storefront.order-progress :order="$order" />
 
                 <div>
                     <h2 class="text-xs font-semibold uppercase tracking-wider text-zinc-500">Status Timeline</h2>
